@@ -1,0 +1,11 @@
+node_modules
+dist
+build
+.next
+.expo
+coverage
+package-lock.json
+*.tsbuildinfo
+ios
+android
+.mlai

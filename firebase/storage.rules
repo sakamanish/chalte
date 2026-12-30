@@ -1,0 +1,46 @@
+rules_version = '2';
+
+// Deny by default: only the paths matched below allow client access.
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && request.auth.token.admin == true;
+    }
+
+    function isValidVerificationDocument() {
+      return request.resource.size > 0
+        && request.resource.size <= 10 * 1024 * 1024
+        && (request.resource.contentType.matches('image/.*')
+          || request.resource.contentType == 'application/pdf');
+    }
+
+    function isValidProfilePhoto() {
+      return request.resource.size > 0
+        && request.resource.size <= 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+    }
+
+    // Verification documents are private: only the owning user and admins can
+    // read them. A user can upload only into their own folder.
+    match /verificationDocuments/{userId}/{fileName} {
+      allow read: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow create, update: if isSignedIn()
+        && request.auth.uid == userId
+        && isValidVerificationDocument();
+      allow delete: if false;
+    }
+
+    // Profile photos are readable by signed-in users and writable by their owner.
+    match /profilePhotos/{userId}/{fileName} {
+      allow read: if isSignedIn();
+      allow create, update: if isSignedIn()
+        && request.auth.uid == userId
+        && isValidProfilePhoto();
+      allow delete: if isSignedIn() && request.auth.uid == userId;
+    }
+  }
+}

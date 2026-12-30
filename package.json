@@ -1,0 +1,36 @@
+{
+  "name": "chalte",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Chalte monorepo: Expo universal app, Next.js admin, shared packages and Firebase.",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "overrides": {
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
+  },
+  "scripts": {
+    "build:packages": "npm run build -w @chalte/config -w @chalte/types -w @chalte/validation -w @chalte/services -w @chalte/firebase -w @chalte/ui",
+    "build": "npm run build:packages && npm run build -w @chalte/admin && npm run build:web -w @chalte/app",
+    "dev:app": "npm run start -w @chalte/app",
+    "dev:admin": "npm run dev -w @chalte/admin",
+    "typecheck": "npm run build:packages && npm run typecheck --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "@chalte/config": "0.0.0",
+    "@firebase/rules-unit-testing": "^6.0.0",
+    "eslint": "^9.39.5",
+    "firebase": "^13.5.1",
+    "firebase-tools": "^16.0.1",
+    "prettier": "^3.10.3",
+    "typescript": "~6.0.3"
+  }
+}
