@@ -20,7 +20,6 @@ import {
   isSafeSessionId,
   sendOtpViaTwoFactor,
   TwoFactorError,
-  twoFactorOtpTemplate,
   verifyOtpViaTwoFactor,
   type TwoFactorVerifyResult,
 } from "./twofactor.js";
@@ -130,11 +129,7 @@ export const sendOtp = onCall(
 
     let providerSessionId: string;
     try {
-      providerSessionId = await sendOtpViaTwoFactor({
-        apiKey,
-        phone,
-        templateName: twoFactorOtpTemplate(),
-      });
+      providerSessionId = await sendOtpViaTwoFactor({ apiKey, phone });
     } catch (error) {
       if (error instanceof TwoFactorError) {
         console.error("2Factor send failed", { code: error.code });

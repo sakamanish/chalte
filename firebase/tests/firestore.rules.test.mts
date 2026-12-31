@@ -11,6 +11,7 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocs,
   serverTimestamp,
   setDoc,
   updateDoc,
@@ -367,12 +368,179 @@ describe("drivers, rides, bookings, otpSessions and auditLogs", () => {
     );
   });
 
-  test("rides are writable only by admin and readable only when signed in", async () => {
-    const ride = { driverId: "driver-1", seatsAvailable: 2 };
-    await assertFails(setDoc(doc(dbFor("driver-1"), "rides/ride-1"), ride));
-    await assertSucceeds(setDoc(doc(dbFor("admin-1", { admin: true }), "rides/ride-1"), ride));
+  test("admins can list driver applications and review them; other users cannot", async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), "drivers/applicant-1"), { status: "pending" });
+      await setDoc(doc(ctx.firestore(), "drivers/applicant-2"), { status: "pending" });
+    });
+
+    await assertFails(getDocs(collection(dbFor("applicant-1"), "drivers")));
+    await assertSucceeds(getDocs(collection(dbFor("admin-1", { admin: true }), "drivers")));
+
+    // No self-approval and no approving someone else.
+    await assertFails(
+      setDoc(
+        doc(dbFor("applicant-1"), "drivers/applicant-1"),
+        { status: "approved", updatedAt: serverTimestamp() },
+        { merge: true },
+      ),
+    );
+    await assertFails(
+      setDoc(
+        doc(dbFor("applicant-2"), "drivers/applicant-1"),
+        { status: "approved", updatedAt: serverTimestamp() },
+        { merge: true },
+      ),
+    );
+
+    // A claim that is not the boolean true does not grant admin access.
+    const stringClaimAdmin = dbFor("fake-admin", { admin: "true" });
+    await assertFails(getDocs(collection(stringClaimAdmin, "drivers")));
+    await assertFails(
+      setDoc(
+        doc(stringClaimAdmin, "drivers/applicant-1"),
+        { status: "approved", updatedAt: serverTimestamp() },
+        { merge: true },
+      ),
+    );
+
+    // An admin records the review fields.
+    await assertSucceeds(
+      setDoc(
+        doc(dbFor("admin-1", { admin: true }), "drivers/applicant-1"),
+        {
+          status: "approved",
+          reviewedBy: "admin-1",
+          reviewedAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true },
+      ),
+    );
+  });
+
+  function ridePayload(overrides = {}) {
+    return {
+      driverId: "driver-1",
+      origin: { city: "Pune" },
+      destination: { city: "Mumbai" },
+      departureAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+      seatsTotal: 3,
+      seatsAvailable: 3,
+      expensePerSeat: 450,
+      status: "published",
+      ...overrides,
+    };
+  }
+
+  async function seedDriver(uid, status) {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), `drivers/${uid}`), { status });
+    });
+  }
+
+  test("approved drivers can publish rides; pending, rejected and suspended drivers cannot", async () => {
+    await seedDriver("driver-approved", "approved");
+    await seedDriver("driver-pending", "pending");
+    await seedDriver("driver-rejected", "rejected");
+    await seedDriver("driver-suspended", "suspended");
+
+    await assertSucceeds(
+      setDoc(
+        doc(dbFor("driver-approved"), "rides/ride-1"),
+        ridePayload({ driverId: "driver-approved" }),
+      ),
+    );
+    await assertFails(
+      setDoc(
+        doc(dbFor("driver-pending"), "rides/ride-2"),
+        ridePayload({ driverId: "driver-pending" }),
+      ),
+    );
+    await assertFails(
+      setDoc(
+        doc(dbFor("driver-rejected"), "rides/ride-3"),
+        ridePayload({ driverId: "driver-rejected" }),
+      ),
+    );
+    await assertFails(
+      setDoc(
+        doc(dbFor("driver-suspended"), "rides/ride-4"),
+        ridePayload({ driverId: "driver-suspended" }),
+      ),
+    );
+    await assertFails(
+      setDoc(doc(dbFor("applicant-1"), "rides/ride-5"), ridePayload({ driverId: "applicant-1" })),
+    );
+    await assertFails(
+      setDoc(
+        doc(testEnv.unauthenticatedContext().firestore(), "rides/ride-6"),
+        ridePayload({ driverId: "driver-approved" }),
+      ),
+    );
+  });
+
+  test("approved drivers can only publish a valid ride for themselves", async () => {
+    await seedDriver("driver-approved", "approved");
+    const db = dbFor("driver-approved");
+
+    // Another driver's uid, a non-published status, mismatched seat counts,
+    // a past departure, negative fare, extra keys and too many seats fail.
+    await assertFails(
+      setDoc(doc(db, "rides/ride-1"), ridePayload({ driverId: "someone-else" })),
+    );
+    await assertFails(
+      setDoc(doc(db, "rides/ride-2"), ridePayload({ driverId: "driver-approved", status: "cancelled" })),
+    );
+    await assertFails(
+      setDoc(
+        doc(db, "rides/ride-3"),
+        ridePayload({ driverId: "driver-approved", seatsAvailable: 2 }),
+      ),
+    );
+    await assertFails(
+      setDoc(
+        doc(db, "rides/ride-4"),
+        ridePayload({ driverId: "driver-approved", departureAt: new Date(Date.now() - 60_000) }),
+      ),
+    );
+    await assertFails(
+      setDoc(doc(db, "rides/ride-5"), ridePayload({ driverId: "driver-approved", expensePerSeat: -1 })),
+    );
+    await assertFails(
+      setDoc(doc(db, "rides/ride-6"), ridePayload({ driverId: "driver-approved", extra: true })),
+    );
+    await assertFails(
+      setDoc(
+        doc(db, "rides/ride-7"),
+        ridePayload({ driverId: "driver-approved", seatsTotal: 9, seatsAvailable: 9 }),
+      ),
+    );
+  });
+
+  test("rides are readable only when signed in and editable only by admins", async () => {
+    await seedDriver("driver-approved", "approved");
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(
+        doc(ctx.firestore(), "rides/ride-1"),
+        ridePayload({ driverId: "driver-approved", departureAt: new Date(Date.now() + 86_400_000) }),
+      );
+    });
+
+    const driverDb = dbFor("driver-approved");
+    await assertSucceeds(getDoc(doc(driverDb, "rides/ride-1")));
+    await assertFails(updateDoc(doc(driverDb, "rides/ride-1"), { seatsAvailable: 2 }));
+    await assertFails(deleteDoc(doc(driverDb, "rides/ride-1")));
+    await assertSucceeds(
+      updateDoc(doc(dbFor("admin-1", { admin: true }), "rides/ride-1"), { seatsAvailable: 2 }),
+    );
     await assertSucceeds(getDoc(doc(dbFor("rider-1"), "rides/ride-1")));
     await assertFails(getDoc(doc(testEnv.unauthenticatedContext().firestore(), "rides/ride-1")));
+
+    // Admins can still create rides directly (Cloud Functions use the Admin SDK).
+    await assertSucceeds(
+      setDoc(doc(dbFor("admin-1", { admin: true }), "rides/ride-2"), { driverId: "driver-1" }),
+    );
   });
 
   test("bookings are readable by their rider but writable only by admin", async () => {

@@ -2,6 +2,7 @@ import { phoneDigits } from "./otpCore.js";
 
 export const TWOFACTOR_BASE_URL = "https://2factor.in";
 export const TWOFACTOR_TIMEOUT_MS = 10_000;
+export const TWOFACTOR_SMS_TEMPLATE = "OTP1";
 
 export type TwoFactorFailureCode = "provider_rejected" | "unreachable" | "bad_response";
 
@@ -18,7 +19,6 @@ export class TwoFactorError extends Error {
 export interface SendOtpInput {
   apiKey: string;
   phone: string;
-  templateName?: string;
   baseUrl?: string;
   fetchImpl?: typeof fetch;
 }
@@ -45,16 +45,6 @@ export function isSafeSessionId(value: unknown): value is string {
 export function twoFactorBaseUrl(env: NodeJS.ProcessEnv = process.env): string {
   const configured = env.TWOFACTOR_BASE_URL?.trim();
   return configured && configured.length > 0 ? configured.replace(/\/+$/, "") : TWOFACTOR_BASE_URL;
-}
-
-const OTP_TEMPLATE_PATTERN = /^[A-Za-z0-9_]{1,64}$/;
-
-// Name of an approved SMS OTP template from the 2Factor control panel
-// (OTP Services > Manage > Manage OTP Templates). When set, sendOtp asks 2Factor to
-// deliver through that SMS template; when unset, plain AUTOGEN uses the account default.
-export function twoFactorOtpTemplate(env: NodeJS.ProcessEnv = process.env): string | undefined {
-  const configured = env.TWOFACTOR_OTP_TEMPLATE?.trim();
-  return configured && configured.length > 0 ? configured : undefined;
 }
 
 function responseDetail(payload: TwoFactorResponse): string {
@@ -99,22 +89,19 @@ async function requestTwoFactor(
   }
 }
 
-// Sends 2Factor's auto-generated SMS OTP and returns the session id that the backend
-// must store and later present to the VERIFY endpoint. It always calls the /SMS/ route
-// (never /VOICE/), and the API key and session id never appear in errors or logs.
+// Sends 2Factor's auto-generated SMS OTP using the approved DLT template (OTP1) and
+// returns the session id that the backend must store and later present to the VERIFY
+// endpoint. It always calls the /SMS/ route (never /VOICE/), and the API key and
+// session id never appear in errors or logs.
 export async function sendOtpViaTwoFactor(input: SendOtpInput): Promise<string> {
-  const { apiKey, phone, templateName } = input;
+  const { apiKey, phone } = input;
   if (!apiKey) {
     throw new TwoFactorError("provider_rejected", "2Factor API key is not configured.");
   }
-  if (templateName !== undefined && !OTP_TEMPLATE_PATTERN.test(templateName)) {
-    throw new TwoFactorError("provider_rejected", "2Factor OTP template name is invalid.");
-  }
   const baseUrl = (input.baseUrl ?? twoFactorBaseUrl()).replace(/\/+$/, "");
-  const templateSuffix = templateName ? `/${encodeURIComponent(templateName)}` : "";
-  const url = `${baseUrl}/API/V1/${encodeURIComponent(apiKey)}/SMS/${encodeURIComponent(phoneDigits(phone))}/AUTOGEN${templateSuffix}`;
+  const url = `${baseUrl}/API/V1/${encodeURIComponent(apiKey)}/SMS/${encodeURIComponent(phoneDigits(phone))}/AUTOGEN/${TWOFACTOR_SMS_TEMPLATE}`;
 
-  const payload = await requestTwoFactor(url, "POST", input.fetchImpl ?? fetch);
+  const payload = await requestTwoFactor(url, "GET", input.fetchImpl ?? fetch);
   const status = typeof payload.Status === "string" ? payload.Status.trim() : "";
   if (status !== "Success") {
     throw new TwoFactorError(

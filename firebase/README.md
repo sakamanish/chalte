@@ -57,8 +57,8 @@ Callable functions:
 
 - `sendOtp({ phone })` — validates an Indian `+91` mobile number, applies a 30-second resend
   cooldown and a limit of 5 sends per number per hour, then calls 2Factor's Auto-generated SMS
-  OTP endpoint `POST /API/V1/{key}/SMS/{phone}/AUTOGEN` (with `/{template}` appended when
-  `TWOFACTOR_OTP_TEMPLATE` is set). 2Factor generates the code and returns
+  OTP endpoint `GET /API/V1/{key}/SMS/{phone}/AUTOGEN/OTP1`, using the approved DLT SMS OTP
+  template `OTP1` (sender ID `SLVECH`). 2Factor generates the code and returns
   a session id; that session id is stored only in the server-only document
   `otpSessions/{sha256(phone)}` together with the phone, expiry (5 minutes), attempt counter and
   the send-limit state. The client receives only `{ sent, expiresInSeconds }`, never the session
@@ -83,13 +83,11 @@ For the Functions emulator, put `TWOFACTOR_API_KEY=...` in `firebase/functions/.
 (never committed). `TWOFACTOR_BASE_URL` in `.env` overrides the provider host for local testing;
 leave it unset in production so requests go to `https://2factor.in`.
 
-`sendOtp` uses only 2Factor's `/SMS/` routes (`SMS/{phone}/AUTOGEN` and `SMS/VERIFY/...`),
-never `/VOICE/`. On accounts without an approved default SMS template, plain `AUTOGEN` falls
-back to a voice call, so set `TWOFACTOR_OTP_TEMPLATE` in `firebase/functions/.env.<project-id>`
-to the name of an approved SMS OTP template from the 2Factor control panel (OTP Services >
-Manage > Manage OTP Templates) and redeploy. `sendOtp` then calls
-`SMS/{phone}/AUTOGEN/{template}`, and 2Factor delivers the OTP by SMS using that template.
-SMS OTP credits must be available on the account (`GET /API/V1/{key}/BAL/SMS`).
+`sendOtp` uses only 2Factor's `/SMS/` routes (`SMS/{phone}/AUTOGEN/OTP1` and
+`SMS/VERIFY/...`), never `/VOICE/`. The SMS OTP is delivered through the approved DLT template
+`OTP1` (sender ID `SLVECH`), named in `TWOFACTOR_SMS_TEMPLATE` in
+`functions/src/twofactor.ts`; `TWOFACTOR_OTP_TEMPLATE` is not used. SMS OTP credits must be
+available on the account (`GET /API/V1/{key}/BAL/SMS`).
 
 `verifyOtp` returns a Firebase custom token with `auth.createCustomToken`, which makes the
 function sign a JWT through IAM. The functions runtime service account

@@ -18,7 +18,7 @@ export function getAdminApp(): App {
   const env = getAdminServerEnv();
   const options: AppOptions = {
     projectId: env.projectId,
-    ...(env.storageBucket ? { storageBucket: env.storageBucket } : {}),
+    storageBucket: env.storageBucket ?? `${env.projectId}.firebasestorage.app`,
     ...(env.mode === "service-account"
       ? {
           credential: cert({
