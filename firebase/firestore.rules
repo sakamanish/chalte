@@ -52,7 +52,7 @@ service cloud.firestore {
     }
 
     function isValidRide(data, driverId) {
-      return data.keys().hasOnly(['driverId', 'driverName', 'driverRating', 'vehicleSummary', 'origin', 'destination', 'departureAt', 'seatsTotal', 'seatsAvailable', 'expensePerSeat', 'stops', 'status', 'createdAt', 'updatedAt'])
+      return data.keys().hasOnly(['driverId', 'driverName', 'driverRating', 'vehicleSummary', 'origin', 'destination', 'departureAt', 'seatsTotal', 'seatsAvailable', 'expensePerSeat', 'stops', 'status', 'notes', 'createdAt', 'updatedAt'])
         && data.keys().hasAll(['driverId', 'origin', 'destination', 'departureAt', 'seatsTotal', 'seatsAvailable', 'expensePerSeat', 'status'])
         && data.driverId == driverId
         && data.status == 'published'
@@ -64,6 +64,9 @@ service cloud.firestore {
         && data.seatsTotal is int && data.seatsTotal >= 1 && data.seatsTotal <= 6
         && data.seatsAvailable is int && data.seatsAvailable == data.seatsTotal
         && data.expensePerSeat is number && data.expensePerSeat >= 0
+        && (!('driverName' in data) || (data.driverName is string && data.driverName.size() > 0 && data.driverName.size() <= 80))
+        && (!('vehicleSummary' in data) || (data.vehicleSummary is string && data.vehicleSummary.size() > 0 && data.vehicleSummary.size() <= 160))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() > 0 && data.notes.size() <= 300))
         && (!('createdAt' in data) || data.createdAt == request.time)
         && (!('updatedAt' in data) || data.updatedAt == request.time);
     }

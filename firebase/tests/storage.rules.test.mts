@@ -88,6 +88,21 @@ describe("verificationDocuments", () => {
     await assertFails(
       upload("rider-1", "verificationDocuments/rider-1/empty.jpg", "", "image/jpeg"),
     );
+    await assertFails(
+      upload(
+        "rider-1",
+        "verificationDocuments/rider-1/licence.svg",
+        "<svg xmlns='http://www.w3.org/2000/svg'/>",
+        "image/svg+xml",
+      ),
+    );
+  });
+
+  test("rejected member can replace their licence file on resubmission", async () => {
+    const path = "verificationDocuments/member-9/licence.jpg";
+    await assertSucceeds(upload("member-9", path, "first-upload", "image/jpeg"));
+    await assertSucceeds(upload("member-9", path, "resubmission-upload", "image/jpeg"));
+    await assertFails(upload("member-9", path, "x", "image/svg+xml"));
   });
 
   test("verification documents cannot be deleted by clients", async () => {

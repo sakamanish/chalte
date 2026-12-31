@@ -34,7 +34,7 @@ class ReviewFailure extends Error {
 
 export async function reviewDriverApplication(input: ReviewInput): Promise<ReviewResult> {
   if (!DRIVER_ID_PATTERN.test(input.driverId)) {
-    return { ok: false, code: "invalid", message: "Invalid driver reference." };
+    return { ok: false, code: "invalid", message: "Invalid member reference." };
   }
 
   const note = input.note.trim();
@@ -63,7 +63,7 @@ export async function reviewDriverApplication(input: ReviewInput): Promise<Revie
       const snapshot = await transaction.get(driverRef);
       const current = snapshot.data() as { status?: unknown } | undefined;
       if (!snapshot.exists || !current) {
-        throw new ReviewFailure("not_found", "Driver application not found.");
+        throw new ReviewFailure("not_found", "Member verification not found.");
       }
       if (current.status !== "pending") {
         throw new ReviewFailure(

@@ -1,4 +1,6 @@
 import { Redirect } from "expo-router";
+
+import { ROUTES } from "@/lib/routes";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 
 import { BrandMark } from "@/components/BrandMark";
@@ -50,10 +52,10 @@ export default function IndexGate() {
         </View>
       );
     }
-    return <Redirect href={profile ? "/home" : "/register"} />;
+    return <Redirect href={profile ? ROUTES.home : ROUTES.register} />;
   }
 
-  return <Redirect href="/welcome" />;
+  return <Redirect href={ROUTES.welcome} />;
 }
 
 const styles = StyleSheet.create({

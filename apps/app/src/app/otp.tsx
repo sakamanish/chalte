@@ -1,5 +1,7 @@
 import { formatIndiaPhone, otpSchema } from "@chalte/validation";
 import { useLocalSearchParams, useRouter } from "expo-router";
+
+import { ROUTES } from "@/lib/routes";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 
@@ -50,12 +52,12 @@ export default function OtpScreen() {
 
   if (!phone) {
     return (
-      <AuthScaffold onBack={() => router.replace("/welcome")} testID="otp-screen">
+      <AuthScaffold onBack={() => router.replace(ROUTES.welcome)} testID="otp-screen">
         <AuthHeading
           title="Enter your number first"
           subtitle="We need a mobile number to send your verification code."
         />
-        <Button label="Go to phone entry" onPress={() => router.replace("/phone")} />
+        <Button label="Go to phone entry" onPress={() => router.replace(ROUTES.phone)} />
       </AuthScaffold>
     );
   }
@@ -79,7 +81,7 @@ export default function OtpScreen() {
     }
 
     setSuccess("Phone verified. Opening your account…");
-    router.replace("/");
+    router.replace(ROUTES.root);
   };
 
   const handleResend = async () => {
@@ -105,7 +107,7 @@ export default function OtpScreen() {
 
   return (
     <AuthScaffold
-      onBack={() => router.replace({ pathname: "/phone", params: { mode } })}
+      onBack={() => router.replace({ pathname: ROUTES.phone, params: { mode } })}
       backLabel="Change number"
       testID="otp-screen"
     >

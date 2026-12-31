@@ -1,4 +1,6 @@
 import { Redirect } from "expo-router";
+
+import { ROUTES } from "@/lib/routes";
 import { Tabs } from "expo-router/js-tabs";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -36,11 +38,11 @@ export default function TabsLayout() {
   }
 
   if (status !== "authenticated") {
-    return <Redirect href="/welcome" />;
+    return <Redirect href={ROUTES.welcome} />;
   }
 
   if (!profile) {
-    return <Redirect href="/register" />;
+    return <Redirect href={ROUTES.register} />;
   }
 
   return (

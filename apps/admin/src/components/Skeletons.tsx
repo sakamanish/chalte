@@ -1,6 +1,6 @@
 export function ListSkeleton() {
   return (
-    <div className="min-h-screen bg-brand-warm" aria-busy="true" aria-label="Loading driver applications">
+    <div className="min-h-screen bg-brand-warm" aria-busy="true" aria-label="Loading member verifications">
       <div className="border-b border-brand-border bg-brand-surface">
         <div className="mx-auto flex h-[61px] w-full max-w-6xl items-center gap-3 px-4 sm:px-6 lg:px-8">
           <span className="h-9 w-9 rounded-[10px] bg-brand-border" />
@@ -28,7 +28,7 @@ export function ListSkeleton() {
 
 export function DetailSkeleton() {
   return (
-    <div className="min-h-screen bg-brand-warm" aria-busy="true" aria-label="Loading driver application">
+    <div className="min-h-screen bg-brand-warm" aria-busy="true" aria-label="Loading member verification">
       <div className="border-b border-brand-border bg-brand-surface">
         <div className="mx-auto flex h-[61px] w-full max-w-6xl items-center gap-3 px-4 sm:px-6 lg:px-8">
           <span className="h-9 w-9 rounded-[10px] bg-brand-border" />

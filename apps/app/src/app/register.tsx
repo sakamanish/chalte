@@ -10,6 +10,7 @@ import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { AuthHeading, AuthScaffold } from "@/components/AuthScaffold";
+import { ROUTES } from "@/lib/routes";
 import { Button } from "@/components/Button";
 import { GenderSelector } from "@/components/GenderSelector";
 import { NoticeBanner, type NoticeTone } from "@/components/NoticeBanner";
@@ -39,7 +40,7 @@ export default function RegisterScreen() {
   const verified = Boolean(user);
 
   if (verified && profile) {
-    return <Redirect href="/home" />;
+    return <Redirect href={ROUTES.root} />;
   }
 
   const handleSubmit = async () => {
@@ -89,7 +90,7 @@ export default function RegisterScreen() {
     }
 
     await refreshProfile();
-    router.replace("/home");
+    router.replace(ROUTES.root);
   };
 
   return (
@@ -202,7 +203,9 @@ export default function RegisterScreen() {
         <Text style={typography.caption}>Already registered?</Text>
         <Pressable
           accessibilityRole="link"
-          onPress={() => router.replace({ pathname: "/phone", params: { mode: "login" } })}
+          onPress={() =>
+            router.replace({ pathname: ROUTES.phone, params: { mode: "login" } })
+          }
         >
           <Text style={styles.switchLink}>Log in instead</Text>
         </Pressable>

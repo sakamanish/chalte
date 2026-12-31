@@ -1,4 +1,6 @@
 import { useFocusEffect, useRouter } from "expo-router";
+
+import { ROUTES } from "@/lib/routes";
 import { useCallback, useState } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 
@@ -14,19 +16,21 @@ import {
   type DriverApplication,
   type DriverStatus,
 } from "@/features/driver/driverService";
+import { PublishFlow } from "@/features/publish/PublishFlow";
+import { localIsoDate } from "@/features/rides/rideCore";
 import { colors, radii, spacing, typography } from "@/theme";
 
 const statusGuidance: Record<DriverStatus, string> = {
-  approved: "You're approved to drive and can publish rides as soon as publishing is available.",
-  pending: "An admin is reviewing your application. You can publish rides once it is approved.",
+  approved: "You're a verified member. You can publish a ride now.",
+  pending: "An admin is reviewing your verification. You can publish rides once it is approved.",
   rejected:
-    "Your application wasn't approved. Update your details and resubmit to be reviewed again.",
-  suspended: "Your driver access is suspended, so publishing is unavailable right now.",
+    "Your verification wasn't approved. Update your details and resubmit to be reviewed again.",
+  suspended: "Your hosting access is suspended, so publishing is unavailable right now.",
 };
 
 export default function PublishRoute() {
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const [application, setApplication] = useState<DriverApplication | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -62,21 +66,25 @@ export default function PublishRoute() {
   return (
     <TabScreen testID="publish-screen">
       <AuthHeading
-        eyebrow="Drivers"
+        eyebrow="Ride hosts"
         title="Publish a ride"
         subtitle="Offer your empty seats on an intercity trip and split the cost."
       />
 
       {!loaded ? (
-        <View style={styles.loadingCard} role="main" accessibilityLabel="Checking driver status">
+        <View
+          style={styles.loadingCard}
+          role="main"
+          accessibilityLabel="Checking verification status"
+        >
           <ActivityIndicator size="large" color={colors.primary} />
-          <Text style={styles.loadingText}>Checking your driver status…</Text>
+          <Text style={styles.loadingText}>Checking your verification status…</Text>
         </View>
       ) : needsRetry ? (
         <>
           <NoticeBanner
             tone="error"
-            title="Couldn't check your driver status"
+            title="Couldn't check your verification status"
             message={loadError ?? undefined}
             testID="publish-load-error"
           />
@@ -92,63 +100,71 @@ export default function PublishRoute() {
           {loadError ? (
             <NoticeBanner
               tone="error"
-              title="Couldn't refresh your driver status"
+              title="Couldn't refresh your verification status"
               message={loadError}
               testID="publish-load-error"
             />
           ) : null}
 
-          <View
-            style={styles.card}
-            testID={isApproved ? "publish-approved" : "publish-approval-required"}
-          >
-            <View style={styles.badgeRow}>
-              <View style={styles.iconBadge}>
-                <TabIcon name="publish" color={colors.primaryText} size={22} />
+          {!isApproved ? (
+            <View style={styles.card} testID="publish-approval-required">
+              <View style={styles.badgeRow}>
+                <View style={styles.iconBadge}>
+                  <TabIcon name="publish" color={colors.primaryText} size={22} />
+                </View>
+                {application ? (
+                  <StatusChip tone={application.status} testID="publish-application-status" />
+                ) : null}
               </View>
-              {application ? (
-                <StatusChip tone={application.status} testID="publish-application-status" />
-              ) : null}
-            </View>
 
-            <Text style={styles.cardTitle}>
-              {isApproved ? "You're approved to drive" : "Driver approval required"}
-            </Text>
-            <Text style={styles.cardBody}>
-              {application
-                ? statusGuidance[application.status]
-                : "Only approved drivers can publish rides on Chalte. Share your driving licence and vehicle details, and an admin will review your application before you can publish."}
-            </Text>
-            {application ? null : (
-              <Text style={styles.cardCaption}>
-                {
-                  "You'll need your driving licence and vehicle registration details. Submitting takes about two minutes."
-                }
+              <Text style={styles.cardTitle}>Verification required</Text>
+              <Text style={styles.cardBody}>
+                {application
+                  ? statusGuidance[application.status]
+                  : "Only verified members can host rides on Chalte. Share your licence and vehicle details once, and an admin will review your application before you can publish."}
               </Text>
-            )}
-          </View>
+              {application ? null : (
+                <Text style={styles.cardCaption}>
+                  {
+                    "You'll need your driving licence and vehicle registration details. Submitting takes about two minutes."
+                  }
+                </Text>
+              )}
+            </View>
+          ) : null}
 
-          {isApproved ? (
-            <>
-              <NoticeBanner
-                tone="info"
-                title="Ride publishing is coming soon"
-                message="In the next update you'll be able to add your route, departure time, seats and per-seat share of the cost. Nothing is published from this screen yet."
-                testID="publish-coming-soon"
-              />
-              <Button
-                label="Back to home"
-                variant="secondary"
-                onPress={() => router.navigate("/home")}
-                testID="publish-go-home-button"
-              />
-            </>
-          ) : (
+          {isApproved && user && application ? (
+            <PublishFlow
+              uid={user.uid}
+              hostName={profile?.name ?? null}
+              vehicleSeed={{
+                make: application.vehicle.make,
+                model: application.vehicle.model,
+                registrationNumber: application.vehicle.registrationNumber,
+                passengerSeats: application.vehicle.passengerSeats,
+              }}
+              onViewRide={(ride) =>
+                router.push({
+                  pathname: ROUTES.search,
+                  params: {
+                    from: ride.origin.city,
+                    to: ride.destination.city,
+                    date: localIsoDate(ride.departureAt),
+                    seats: "1",
+                  },
+                })
+              }
+            />
+          ) : null}
+
+          {!isApproved ? (
             <>
               {!application || application.status === "rejected" ? (
                 <Button
-                  label={application ? "Update and resubmit" : "Become a driver"}
-                  onPress={() => router.push("/driver-apply")}
+                  label={
+                    application ? "Update and resubmit verification" : "Become a verified member"
+                  }
+                  onPress={() => router.push(ROUTES.driverApply)}
                   testID="publish-apply-button"
                 />
               ) : null}
@@ -156,12 +172,12 @@ export default function PublishRoute() {
                 <Button
                   label="View application status"
                   variant={application.status === "rejected" ? "secondary" : "primary"}
-                  onPress={() => router.push("/driver-status")}
+                  onPress={() => router.push(ROUTES.driverStatus)}
                   testID="publish-status-button"
                 />
               ) : null}
             </>
-          )}
+          ) : null}
         </>
       )}
     </TabScreen>

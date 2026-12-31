@@ -11,13 +11,13 @@ export default function NotFound() {
         </div>
         <h1 className="text-2xl font-extrabold text-brand-navy">Application not found</h1>
         <p className="mt-2 text-sm text-brand-muted">
-          This driver application doesn&apos;t exist or is no longer available.
+          This member verification doesn&apos;t exist or is no longer available.
         </p>
         <Link
           href="/"
           className="mt-5 inline-flex rounded-xl bg-brand-orange-strong px-4 py-2.5 text-sm font-bold text-white hover:bg-[#a8370a] focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-navy"
         >
-          Back to driver verification
+          Back to member verification
         </Link>
       </div>
     </main>

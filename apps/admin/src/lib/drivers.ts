@@ -156,7 +156,7 @@ export async function listDriverApplications(filter: DriverStatusFilter): Promis
       applications: [],
       counts: emptyCounts(),
       loadError:
-        "Couldn't load driver applications. Check the Firebase Admin environment and try again.",
+        "Couldn't load member verifications. Check the Firebase Admin environment and try again.",
     };
   }
 }
@@ -195,7 +195,7 @@ export async function getDriverApplication(uid: string): Promise<DriverDetailRes
       application: null,
       reviewerEmail: null,
       loadError:
-        "Couldn't load this driver application. Check the Firebase Admin environment and try again.",
+        "Couldn't load this member verification. Check the Firebase Admin environment and try again.",
     };
   }
 }

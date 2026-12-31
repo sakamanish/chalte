@@ -19,7 +19,7 @@
 | ----------------------- | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `users`                 | Riders and drivers             | `phone`, `name`, `email`, `gender`, `photoURL`, `role`, `isActive`                                                                                                      |
 | `drivers`               | Driver applications and status | `licenseNumber`, `licenceStoragePath`, `vehicle { make, model, registrationNumber, passengerSeats }`, `status`, `submittedAt`, `reviewedAt`, `reviewedBy`, `reviewNote` |
-| `rides`                 | Offered trips                  | `driverId`, `origin`, `destination`, `departureAt`, `seatsTotal`, `seatsAvailable`, `farePerSeat`, `status`                                                             |
+| `rides`                 | Offered trips                  | `driverId`, `driverName`, `vehicleSummary`, `origin`, `destination`, `departureAt`, `seatsTotal`, `seatsAvailable`, `expensePerSeat`, `notes`, `status`                 |
 | `bookings`              | Seat reservations              | `rideId`, `riderId`, `seats`, `amount`, `status`, `paymentRef`                                                                                                          |
 | `otpSessions`           | Short-lived OTP request state  | `phone`, `providerSessionId`, `status` (`pending`/`verified`/`locked`), `attempts`, `maxAttempts`, `expiresAt`, `issuedAt`, `sendCount`, `windowStartedAt`, `lastSentAt` |
 | `phoneIndex`            | Verified phone → uid map       | `uid`, `phone`                                                                                                                                                          |
@@ -40,8 +40,12 @@
   `suspended` and add review notes.
 - `verificationDocuments`: private to the owner and admins. A user submits a `pending` record
   only for a path under `verificationDocuments/<uid>/`; only admins change a status or delete.
-- `rides`: readable by signed-in users; writes are admin or Admin SDK only, so clients cannot
-  change `seatsAvailable` or the ride status.
+- `rides`: readable by signed-in users. An approved host (`drivers/<uid>.status == "approved"`)
+  creates a ride for their own uid with a future `departureAt`, 1–6 seats, matching
+  `seatsAvailable == seatsTotal`, `expensePerSeat >= 0`, `status: "published"`, `origin.city`
+  and `destination.city`, and bounded `driverName` (≤ 80), `vehicleSummary` (≤ 160) and
+  `notes` (≤ 300). Updates and deletes are admin or Admin SDK only, so clients cannot change
+  `seatsAvailable` or the ride status.
 - `bookings`: readable by the booking's rider, the ride's driver and admins; every write goes
   through the booking transaction in Cloud Functions (Admin SDK), so clients never decrement
   `seatsAvailable`.

@@ -11,17 +11,25 @@ service firebase.storage {
       return isSignedIn() && request.auth.token.get("admin", false) == true;
     }
 
+    function isAllowedImageType() {
+      return request.resource.contentType == 'image/jpeg'
+        || request.resource.contentType == 'image/png'
+        || request.resource.contentType == 'image/webp'
+        || request.resource.contentType == 'image/heic'
+        || request.resource.contentType == 'image/heif';
+    }
+
+    // Explicit allowlist: SVG and other active content are never accepted.
     function isValidVerificationDocument() {
       return request.resource.size > 0
         && request.resource.size <= 10 * 1024 * 1024
-        && (request.resource.contentType.matches('image/.*')
-          || request.resource.contentType == 'application/pdf');
+        && (isAllowedImageType() || request.resource.contentType == 'application/pdf');
     }
 
     function isValidProfilePhoto() {
       return request.resource.size > 0
         && request.resource.size <= 5 * 1024 * 1024
-        && request.resource.contentType.matches('image/.*');
+        && isAllowedImageType();
     }
 
     // Verification documents are private: only the owning user and admins can

@@ -6,8 +6,11 @@ import { AuthHeading, AuthScaffold } from "@/components/AuthScaffold";
 import { Button } from "@/components/Button";
 import { NoticeBanner } from "@/components/NoticeBanner";
 import { StatusChip } from "@/components/StatusChip";
+import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { useAuth } from "@/features/auth/AuthProvider";
 import { fetchDriverApplication, type DriverApplication } from "@/features/driver/driverService";
+import { ROUTES } from "@/lib/routes";
+import { canSubmitVerification, isVerifiedMember } from "@/lib/verification";
 import { colors, radii, spacing, typography } from "@/theme";
 
 function formatDate(value: DriverApplication["submittedAt"]): string {
@@ -26,10 +29,10 @@ function formatDate(value: DriverApplication["submittedAt"]): string {
 }
 
 const statusCopy: Record<DriverApplication["status"], string> = {
-  pending: "Your application is waiting for an admin to review your driving licence.",
-  approved: "You're an approved driver. Only approved drivers can publish rides.",
-  rejected: "Your application was rejected. Update your details and resubmit.",
-  suspended: "Your driver access is suspended. Contact Chalte support for help.",
+  pending: "Your licence is waiting for an admin to review it. You'll get a verified badge once approved.",
+  approved: "You're a verified member. Your badge is shown on your profile, and you can host rides without submitting your licence again.",
+  rejected: "Your application wasn't approved. Read the reviewer's note, update your details and resubmit.",
+  suspended: "Your hosting access is suspended. Contact Chalte support for help.",
 };
 
 export default function DriverStatusScreen() {
@@ -71,43 +74,46 @@ export default function DriverStatusScreen() {
   }
 
   if (status !== "authenticated") {
-    return <Redirect href="/welcome" />;
+    return <Redirect href={ROUTES.welcome} />;
   }
 
   if (!profile || !user) {
-    return <Redirect href="/register" />;
+    return <Redirect href={ROUTES.register} />;
   }
 
   return (
     <AuthScaffold
-      onBack={() => router.replace("/profile")}
+      onBack={() => router.replace(ROUTES.profile)}
       backLabel="Profile"
       testID="driver-status-screen"
     >
       <AuthHeading
-        eyebrow="Driver onboarding"
-        title="Application status"
-        subtitle="Track your driver verification. Only an admin can approve or reject an application."
+        eyebrow="Member verification"
+        title="Verification status"
+        subtitle="You verify once. Only an admin can approve or reject an application, and an approved badge stays on your account."
       />
 
       {error ? (
-        <NoticeBanner tone="error" title="Couldn't load your application" message={error} />
+        <View style={styles.stack}>
+          <NoticeBanner tone="error" title="Couldn't load your verification" message={error} />
+          <Button label="Try again" onPress={() => router.replace(ROUTES.driverStatus)} />
+        </View>
       ) : application === undefined ? (
         <ActivityIndicator
           color={colors.primaryText}
           testID="driver-application-loading"
-          accessibilityLabel="Loading your application"
+          accessibilityLabel="Loading your verification"
         />
       ) : application === null ? (
         <View style={styles.stack}>
           <NoticeBanner
             tone="info"
-            title="No application yet"
-            message="You haven't applied to drive with Chalte. Submit your driving licence and vehicle details to get started."
+            title="Not verified yet"
+            message="Submit your licence and vehicle details once. An admin reviews them, and then you can host rides with a verified badge."
           />
           <Button
-            label="Become a driver"
-            onPress={() => router.push("/driver-apply")}
+            label="Become a verified member"
+            onPress={() => router.push(ROUTES.driverApply)}
             testID="become-driver-button"
           />
         </View>
@@ -117,12 +123,13 @@ export default function DriverStatusScreen() {
             <Text style={styles.statusHeading}>Current status</Text>
             <StatusChip tone={application.status} testID="application-status-chip" />
           </View>
+          {isVerifiedMember(application) ? <VerifiedBadge testID="status-verified-badge" /> : null}
           <Text style={typography.subtitle}>{statusCopy[application.status]}</Text>
 
           {application.status === "rejected" && application.reviewNote ? (
             <NoticeBanner
               tone="error"
-              title="Reviewer note"
+              title="Reason from reviewer"
               message={application.reviewNote}
               testID="review-note-banner"
             />
@@ -135,7 +142,7 @@ export default function DriverStatusScreen() {
               value={`${application.vehicle.make} ${application.vehicle.model}`}
             />
             <DetailRow label="Registration" value={application.vehicle.registrationNumber} />
-            <DetailRow label="Passenger seats" value={`${application.vehicle.passengerSeats}`} />
+            <DetailRow label="Seats for riders" value={`${application.vehicle.passengerSeats}`} />
             <DetailRow label="Submitted" value={formatDate(application.submittedAt)} />
             {application.reviewedAt ? (
               <DetailRow label="Reviewed" value={formatDate(application.reviewedAt)} />
@@ -146,10 +153,10 @@ export default function DriverStatusScreen() {
             Your licence file is stored privately. Only you and Chalte admins can view it.
           </Text>
 
-          {application.status === "rejected" ? (
+          {canSubmitVerification(application) && application.status === "rejected" ? (
             <Button
-              label="Update and resubmit"
-              onPress={() => router.push("/driver-apply")}
+              label="Update and resubmit verification"
+              onPress={() => router.push(ROUTES.driverApply)}
               testID="resubmit-driver-button"
             />
           ) : null}

@@ -8,9 +8,12 @@ import { Button } from "@/components/Button";
 import { NoticeBanner } from "@/components/NoticeBanner";
 import { StatusChip } from "@/components/StatusChip";
 import { TabScreen } from "@/components/TabScreen";
+import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { useAuth } from "@/features/auth/AuthProvider";
 import type { AuthFailure } from "@/features/auth/authService";
 import { fetchDriverApplication, type DriverApplication } from "@/features/driver/driverService";
+import { ROUTES } from "@/lib/routes";
+import { isVerifiedMember } from "@/lib/verification";
 import { colors, radii, spacing, typography } from "@/theme";
 
 export default function ProfileScreen() {
@@ -54,11 +57,11 @@ export default function ProfileScreen() {
   }
 
   if (status !== "authenticated") {
-    return <Redirect href="/welcome" />;
+    return <Redirect href={ROUTES.welcome} />;
   }
 
   if (!profile) {
-    return <Redirect href="/register" />;
+    return <Redirect href={ROUTES.register} />;
   }
 
   const initial = profile.name.trim().charAt(0).toUpperCase() || "?";
@@ -76,7 +79,7 @@ export default function ProfileScreen() {
       setSignOutFailure(result);
       return;
     }
-    router.replace("/welcome");
+    router.replace(ROUTES.welcome);
   };
 
   return (
@@ -84,7 +87,7 @@ export default function ProfileScreen() {
       <AuthHeading
         eyebrow="Your account"
         title="Profile"
-        subtitle="Your details for bookings and driver verification."
+        subtitle="Your details for bookings and member verification."
       />
 
       <View style={styles.identityRow}>
@@ -102,9 +105,8 @@ export default function ProfileScreen() {
         )}
         <View style={styles.identityCopy}>
           <Text style={styles.name}>{profile.name}</Text>
-          <Text style={styles.caption}>
-            {profile.role === "driver" ? "Driver account" : "Rider account"}
-          </Text>
+          {isVerifiedMember(application) ? <VerifiedBadge testID="profile-verified-badge" /> : null}
+          <Text style={styles.caption}>Member account</Text>
         </View>
       </View>
 
@@ -115,42 +117,42 @@ export default function ProfileScreen() {
       </View>
 
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Drive with Chalte</Text>
+        <Text style={styles.sectionTitle}>Host with Chalte</Text>
         {appError ? (
-          <NoticeBanner tone="error" title="Couldn't load driver status" message={appError} />
+          <NoticeBanner tone="error" title="Couldn't load verification status" message={appError} />
         ) : application === undefined ? (
           <ActivityIndicator
             color={colors.primaryText}
             testID="driver-status-loading"
-            accessibilityLabel="Loading driver status"
+            accessibilityLabel="Loading verification status"
           />
         ) : application ? (
           <View style={styles.driverCard}>
             <View style={styles.driverStatusRow}>
-              <Text style={styles.driverLabel}>Application status</Text>
+              <Text style={styles.driverLabel}>Verification status</Text>
               <StatusChip tone={application.status} testID="profile-driver-status" />
             </View>
             <Text style={typography.caption}>
               {application.status === "approved"
-                ? "You're approved to drive. Only approved drivers can publish rides."
+                ? "You're a verified member. Your badge appears here and on Home, and you can host rides without verifying again."
                 : application.status === "pending"
-                  ? "An admin is reviewing your driving licence and vehicle details."
+                  ? "An admin is reviewing your licence and vehicle details."
                   : application.status === "rejected"
-                    ? "Your application was rejected. Update it and resubmit."
-                    : "Your driver access is suspended."}
+                    ? "Your application wasn't approved. Update it and resubmit."
+                    : "Your hosting access is suspended."}
             </Text>
             <View style={styles.buttonGroup}>
               {application.status === "rejected" ? (
                 <Button
-                  label="Update and resubmit"
-                  onPress={() => router.push("/driver-apply")}
+                  label="Update and resubmit verification"
+                  onPress={() => router.push(ROUTES.driverApply)}
                   testID="resubmit-driver-button"
                 />
               ) : null}
               <Button
-                label="View application status"
+                label="View verification status"
                 variant="secondary"
-                onPress={() => router.push("/driver-status")}
+                onPress={() => router.push(ROUTES.driverStatus)}
                 testID="view-driver-status-button"
               />
             </View>
@@ -158,12 +160,12 @@ export default function ProfileScreen() {
         ) : (
           <View style={styles.driverCard}>
             <Text style={typography.caption}>
-              Add your driving licence and vehicle details to apply as a Chalte driver. An admin
-              reviews every application before you can offer rides.
+              Verify once with your licence and vehicle details to host rides. An admin reviews
+              every application, then your verified badge stays on your account.
             </Text>
             <Button
-              label="Become a driver"
-              onPress={() => router.push("/driver-apply")}
+              label="Become a verified member"
+              onPress={() => router.push(ROUTES.driverApply)}
               testID="become-driver-button"
             />
           </View>
@@ -183,7 +185,7 @@ export default function ProfileScreen() {
         <Button
           label="Edit profile"
           variant="secondary"
-          onPress={() => router.push("/profile-edit")}
+          onPress={() => router.push(ROUTES.profileEdit)}
           testID="edit-profile-button"
         />
         <Button

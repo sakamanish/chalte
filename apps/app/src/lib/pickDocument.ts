@@ -1,5 +1,18 @@
 import * as DocumentPicker from "expo-document-picker";
 
+import {
+  extensionForMime,
+  isLicenceMimeType,
+  isSupportedImageMimeType,
+  LICENCE_FORMAT_MESSAGE,
+  mimeTypeFromFileName,
+  normalizeMimeType,
+  PHOTO_FORMAT_MESSAGE,
+} from "./uploadCore";
+
+export { extensionForMime } from "./uploadCore";
+export const mimeTypeFromName = mimeTypeFromFileName;
+
 export interface PickedFile {
   uri: string;
   name: string;
@@ -12,40 +25,6 @@ export type PickDocumentResult =
   | { ok: true; file: PickedFile }
   | { ok: false; canceled: true }
   | { ok: false; canceled: false; message: string };
-
-const MIME_BY_EXTENSION: Record<string, string> = {
-  jpg: "image/jpeg",
-  jpeg: "image/jpeg",
-  png: "image/png",
-  webp: "image/webp",
-  heic: "image/heic",
-  heif: "image/heif",
-  pdf: "application/pdf",
-};
-
-export function mimeTypeFromName(name: string): string | null {
-  const extension = name.split(".").pop()?.toLowerCase() ?? "";
-  return MIME_BY_EXTENSION[extension] ?? null;
-}
-
-export function extensionForMime(mimeType: string): string {
-  switch (mimeType) {
-    case "image/jpeg":
-      return "jpg";
-    case "image/png":
-      return "png";
-    case "image/webp":
-      return "webp";
-    case "image/heic":
-      return "heic";
-    case "image/heif":
-      return "heif";
-    case "application/pdf":
-      return "pdf";
-    default:
-      return "bin";
-  }
-}
 
 export async function pickDocument(options: {
   imagesOnly?: boolean;
@@ -66,20 +45,24 @@ export async function pickDocument(options: {
       return { ok: false, canceled: true };
     }
 
-    const mimeType = asset.mimeType ?? mimeTypeFromName(asset.name);
-    const isImage = !!mimeType && mimeType.startsWith("image/");
-    const isPdf = mimeType === "application/pdf";
-    if (!isImage && !(isPdf && !options.imagesOnly)) {
+    const mimeType = normalizeMimeType(asset.mimeType, asset.name ?? "");
+    const allowed = options.imagesOnly
+      ? !!mimeType && isSupportedImageMimeType(mimeType)
+      : !!mimeType && isLicenceMimeType(mimeType);
+    if (!allowed || !mimeType) {
       return {
         ok: false,
         canceled: false,
         message: options.imagesOnly
-          ? "Choose an image file (JPG, PNG, WebP or HEIC)."
-          : "Choose an image file (JPG, PNG, WebP or HEIC) or a PDF.",
+          ? `${PHOTO_FORMAT_MESSAGE} Nothing was uploaded.`
+          : `${LICENCE_FORMAT_MESSAGE} Nothing was uploaded.`,
       };
     }
 
     const size = typeof asset.size === "number" ? asset.size : null;
+    if (size !== null && size <= 0) {
+      return { ok: false, canceled: false, message: "That file is empty. Choose another file." };
+    }
     if (size !== null && size > options.maxBytes) {
       return { ok: false, canceled: false, message: options.tooLargeMessage };
     }
@@ -88,10 +71,10 @@ export async function pickDocument(options: {
       ok: true,
       file: {
         uri: asset.uri,
-        name: asset.name || `upload.${extensionForMime(mimeType ?? "image/jpeg")}`,
+        name: asset.name || `upload.${extensionForMime(mimeType)}`,
         mimeType,
         size,
-        webFile: asset.file instanceof Blob ? asset.file : undefined,
+        webFile: typeof Blob !== "undefined" && asset.file instanceof Blob ? asset.file : undefined,
       },
     };
   } catch (error) {
@@ -101,15 +84,4 @@ export async function pickDocument(options: {
       message: error instanceof Error ? error.message : "Couldn't open the file picker.",
     };
   }
-}
-
-export async function readFileBlob(file: PickedFile): Promise<Blob> {
-  if (file.webFile) {
-    return file.webFile;
-  }
-  const response = await fetch(file.uri);
-  if (!response.ok) {
-    throw new Error("Couldn't read the selected file.");
-  }
-  return response.blob();
 }

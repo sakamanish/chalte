@@ -46,18 +46,18 @@ export async function DriversOverview({ searchParams }: DriversOverviewProps) {
             Driver verification
           </h1>
           <p className="mt-1 max-w-2xl text-sm text-brand-muted sm:text-base">
-            Review driving licence details and approve or reject drivers. Only approved drivers can
+            Review licence details and approve or reject member applications. Only verified members can
             publish rides.
           </p>
         </section>
 
         {result.loadError ? (
           <div className="mt-6">
-            <ErrorPanel title="Driver applications didn't load" message={result.loadError} retryHref="/" />
+            <ErrorPanel title="Member verifications didn't load" message={result.loadError} retryHref="/" />
           </div>
         ) : (
           <>
-            <nav aria-label="Filter driver applications by status" className="mt-5">
+            <nav aria-label="Filter member verifications by status" className="mt-5">
               <ul className="flex flex-wrap gap-2">
                 {DRIVER_STATUS_FILTERS.map((item) => {
                   const active = item === filter;
@@ -92,12 +92,12 @@ export async function DriversOverview({ searchParams }: DriversOverviewProps) {
                 <EmptyState
                   title={
                     filter === "all"
-                      ? "No driver applications yet"
+                      ? "No member verifications yet"
                       : `No ${filterLabel(filter).toLowerCase()} applications`
                   }
                   message={
                     filter === "all"
-                      ? "Applications appear here as soon as a driver submits their licence in the Chalte app."
+                      ? "Applications appear here as soon as a member submits their licence in the Chalte app."
                       : "Try another status filter to see other applications."
                   }
                   actionHref={filter === "all" ? undefined : "/"}
@@ -121,7 +121,7 @@ export async function DriversOverview({ searchParams }: DriversOverviewProps) {
 }
 
 function DriverCard({ application }: { application: DriverApplication }) {
-  const name = application.applicant?.name ?? "Unnamed driver";
+  const name = application.applicant?.name ?? "Unnamed member";
   const contact = [formatPhone(application.applicant?.phone ?? null), application.applicant?.email]
     .filter((value) => value && value !== "—")
     .join(" · ");

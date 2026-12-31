@@ -1,4 +1,6 @@
 import { useRouter } from "expo-router";
+
+import { ROUTES } from "@/lib/routes";
 import { StyleSheet, Text, View } from "react-native";
 
 import { AuthHeading } from "@/components/AuthScaffold";
@@ -30,7 +32,7 @@ export default function ActivityRoute() {
         <Button
           label="Find a ride"
           variant="secondary"
-          onPress={() => router.navigate("/home")}
+          onPress={() => router.navigate(ROUTES.root)}
           testID="activity-find-ride-button"
         />
       </View>

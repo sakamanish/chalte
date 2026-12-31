@@ -17,7 +17,7 @@ export function UpcomingRidesCard() {
       <View style={styles.copy}>
         <Text style={styles.title}>No upcoming rides yet</Text>
         <Text style={styles.body}>
-          When you book a seat or publish a ride, your next trip will show up here with the driver,
+          When you book a seat or host a ride, your next trip will show up here with your ride host,
           vehicle and departure details.
         </Text>
       </View>

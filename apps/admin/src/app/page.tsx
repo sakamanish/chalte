@@ -4,7 +4,7 @@ import { DriversOverview } from "@/components/DriversOverview";
 import { ListSkeleton } from "@/components/Skeletons";
 
 export const metadata = {
-  title: "Driver verification · Chalte Admin",
+  title: "Member verification · Chalte Admin",
 };
 
 export default function DashboardPage({

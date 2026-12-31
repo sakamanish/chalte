@@ -1,10 +1,15 @@
+import type { PlaceLocation } from "@chalte/types";
 import { useFocusEffect, useRouter } from "expo-router";
+
+import { encodePlaceParam } from "@/features/location/selectionCore";
+import { ROUTES } from "@/lib/routes";
 import { useCallback, useState } from "react";
 import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { AuthHeading } from "@/components/AuthScaffold";
 import { BrandMark } from "@/components/BrandMark";
 import { TabScreen } from "@/components/TabScreen";
+import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { PublishRideCard } from "@/features/home/PublishRideCard";
 import { RecentSearchesCard } from "@/features/home/RecentSearchesCard";
 import {
@@ -27,6 +32,7 @@ interface HomeScreenProps {
   uid: string;
   displayName: string;
   photoURL?: string | null;
+  verified?: boolean;
 }
 
 function sameSearch(a: RideSearch, b: RideSearch) {
@@ -38,7 +44,7 @@ function sameSearch(a: RideSearch, b: RideSearch) {
   );
 }
 
-export function HomeScreen({ uid, displayName, photoURL }: HomeScreenProps) {
+export function HomeScreen({ uid, displayName, photoURL, verified = false }: HomeScreenProps) {
   const router = useRouter();
   const [recentSearches, setRecentSearches] = useState<RecentSearch[]>([]);
 
@@ -61,7 +67,7 @@ export function HomeScreen({ uid, displayName, photoURL }: HomeScreenProps) {
 
   const openSearch = (search: RideSearch) => {
     router.push({
-      pathname: "/search",
+      pathname: ROUTES.search,
       params: {
         from: search.from,
         to: search.to,
@@ -82,6 +88,16 @@ export function HomeScreen({ uid, displayName, photoURL }: HomeScreenProps) {
     openSearch(search);
   };
 
+  const handleViewMap = (origin: PlaceLocation, destination: PlaceLocation) => {
+    router.push({
+      pathname: ROUTES.map,
+      params: {
+        origin: encodePlaceParam(origin),
+        destination: encodePlaceParam(destination),
+      },
+    });
+  };
+
   const handleRecentSelect = (search: RecentSearch) => {
     saveRecentSearch(uid, search).then(setRecentSearches);
     openSearch(search);
@@ -99,7 +115,7 @@ export function HomeScreen({ uid, displayName, photoURL }: HomeScreenProps) {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Open profile"
-          onPress={() => router.push("/profile")}
+          onPress={() => router.push(ROUTES.profile)}
           testID="home-profile-button"
           style={({ pressed }) => [styles.avatarButton, pressed && styles.avatarPressed]}
         >
@@ -116,10 +132,11 @@ export function HomeScreen({ uid, displayName, photoURL }: HomeScreenProps) {
         title={`Namaste, ${firstName}`}
         subtitle="Where are you headed next? Search a route or share your own ride."
       />
+      {verified ? <VerifiedBadge testID="home-verified-badge" /> : null}
 
-      <SearchCard onSearch={handleSearch} />
+      <SearchCard onSearch={handleSearch} onViewMap={handleViewMap} />
 
-      <PublishRideCard onPress={() => router.push("/publish")} />
+      <PublishRideCard onPress={() => router.push(ROUTES.publish)} />
 
       <View style={styles.section}>
         <Text style={styles.sectionTitle} accessibilityRole="header">

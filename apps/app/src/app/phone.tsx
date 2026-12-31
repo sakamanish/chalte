@@ -8,6 +8,7 @@ import { Button } from "@/components/Button";
 import { NoticeBanner } from "@/components/NoticeBanner";
 import { TextField } from "@/components/TextField";
 import { requestOtp, type AuthFailure } from "@/features/auth/authService";
+import { ROUTES } from "@/lib/routes";
 import { colors, spacing, typography } from "@/theme";
 
 export default function PhoneScreen() {
@@ -33,7 +34,7 @@ export default function PhoneScreen() {
 
     if (result.ok) {
       router.push({
-        pathname: "/otp",
+        pathname: ROUTES.otp,
         params: { phone: parsed.data, mode, state: "sent" },
       });
       return;
@@ -41,7 +42,7 @@ export default function PhoneScreen() {
 
     if (result.code === "backend_missing") {
       router.push({
-        pathname: "/otp",
+        pathname: ROUTES.otp,
         params: { phone: parsed.data, mode, state: "unavailable" },
       });
       return;
@@ -122,7 +123,7 @@ export default function PhoneScreen() {
           accessibilityRole="link"
           onPress={() =>
             router.replace({
-              pathname: "/phone",
+              pathname: ROUTES.phone,
               params: { mode: isLogin ? "signup" : "login" },
             })
           }

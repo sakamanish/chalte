@@ -1,9 +1,18 @@
 import type { AuthFailure, AuthResult } from "@/features/auth/authService";
 import type { DriverApplicationInput } from "@chalte/validation";
 import { getFirebaseClient } from "@/lib/firebase";
-import { extensionForMime, readFileBlob, type PickedFile } from "@/lib/pickDocument";
+import type { PickedFile } from "@/lib/pickDocument";
+import { uploadDocumentFile } from "@/lib/uploadDocument";
+import {
+  uploadWithRetry,
+  validateLicenceFile,
+  verificationStoragePath,
+  type UploadFailure,
+  type UploadProgress,
+} from "@/lib/uploadCore";
 import { doc, getDoc, serverTimestamp, setDoc, Timestamp } from "firebase/firestore";
-import { ref, uploadBytes } from "firebase/storage";
+
+export { LICENCE_MAX_BYTES } from "@/lib/uploadCore";
 
 export type DriverStatus = "pending" | "approved" | "rejected" | "suspended";
 
@@ -27,79 +36,81 @@ export interface DriverApplication {
   reviewNote?: string;
 }
 
-export const LICENCE_MAX_BYTES = 10 * 1024 * 1024;
+export interface UploadLicenceOptions {
+  onProgress?: (progress: UploadProgress) => void;
+  onRetry?: (retryNumber: number, attemptsLeft: number) => void;
+}
 
-function storageFailure(error: unknown): AuthFailure {
-  const code =
-    typeof error === "object" && error !== null && "code" in error
-      ? String((error as { code?: unknown }).code)
-      : "";
-  if (code === "storage/unauthorized") {
-    return {
-      ok: false,
-      code: "unknown",
-      title: "Couldn't upload the licence",
-      message:
-        "Firebase Storage rejected the licence file (use a JPG, PNG, WebP, HEIC image or PDF under 10 MB). Nothing was saved.",
-    };
+function uploadTitle(code: UploadFailure["code"]): string {
+  switch (code) {
+    case "network":
+      return "Connection problem";
+    case "unauthenticated":
+    case "unauthorized":
+      return "Session expired";
+    case "too_large":
+      return "Licence file is too large";
+    case "empty_file":
+      return "That file is empty";
+    case "unsupported_type":
+      return "Unsupported licence file";
+    case "missing_file":
+      return "File not available";
+    default:
+      return "Couldn't upload the licence";
   }
-  if (code === "storage/unauthenticated") {
-    return {
-      ok: false,
-      code: "unknown",
-      title: "Session expired",
-      message: "Sign in again before uploading your driving licence. Nothing was saved.",
-    };
-  }
-  if (code === "storage/retry-limit-exceeded" || /network|offline|fetch/i.test(String(error))) {
-    return {
-      ok: false,
-      code: "network",
-      title: "Connection problem",
-      message: "Couldn't upload the licence. Check your internet connection and try again.",
-    };
-  }
+}
+
+function licenceFailure(failure: UploadFailure): AuthFailure {
   return {
     ok: false,
-    code: "unknown",
-    title: "Couldn't upload the licence",
-    message: error instanceof Error && error.message ? error.message : "Please try again.",
+    code: failure.code === "network" ? "network" : "unknown",
+    title: uploadTitle(failure.code),
+    message: failure.message,
   };
 }
 
 export async function uploadLicenceDocument(
   uid: string,
   file: PickedFile,
+  options: UploadLicenceOptions = {},
 ): Promise<AuthResult<{ storagePath: string }>> {
-  const mimeType = file.mimeType ?? "";
-  const allowed = mimeType.startsWith("image/") || mimeType === "application/pdf";
-  if (!allowed) {
-    return {
-      ok: false,
-      code: "unknown",
-      title: "Unsupported licence file",
-      message:
-        "Choose a JPG, PNG, WebP or HEIC image or a PDF of your driving licence. Nothing was uploaded.",
-    };
+  const validated = validateLicenceFile({
+    mimeType: file.mimeType,
+    fileName: file.name,
+    size: file.size,
+  });
+  if (!validated.ok) {
+    return licenceFailure(validated.failure);
   }
-  if (file.size !== null && (file.size <= 0 || file.size > LICENCE_MAX_BYTES)) {
+
+  let storagePath: string;
+  try {
+    storagePath = verificationStoragePath(uid, validated.mimeType);
+  } catch (error) {
     return {
       ok: false,
       code: "unknown",
-      title: "Licence file is too large",
-      message: "Choose a file under 10 MB. Nothing was uploaded.",
+      title: "Couldn't upload the licence",
+      message: error instanceof Error ? error.message : "Please try again.",
     };
   }
 
-  try {
-    const blob = await readFileBlob(file);
-    const storagePath = `verificationDocuments/${uid}/licence-${Date.now()}.${extensionForMime(mimeType)}`;
-    const storageRef = ref(getFirebaseClient().storage, storagePath);
-    await uploadBytes(storageRef, blob, { contentType: mimeType });
-    return { ok: true, data: { storagePath } };
-  } catch (error) {
-    return storageFailure(error);
+  const result = await uploadWithRetry(
+    (onProgress) =>
+      uploadDocumentFile({
+        storagePath,
+        mimeType: validated.mimeType,
+        file,
+        onProgress,
+      }),
+    { onProgress: options.onProgress, onRetry: options.onRetry },
+  );
+
+  if (!result.ok) {
+    return licenceFailure(result);
   }
+  return { ok: true, data: { storagePath } };
 }
 
 export async function fetchDriverApplication(
@@ -120,14 +131,14 @@ export async function fetchDriverApplication(
       return {
         ok: false,
         code: "unknown",
-        title: "Couldn't load your driver status",
-        message: "Firestore denied access to your driver application. Sign in again and retry.",
+        title: "Couldn't load your verification status",
+        message: "Firestore denied access to your verification details. Sign in again and retry.",
       };
     }
     return {
       ok: false,
       code: /network|offline/i.test(String(error)) ? "network" : "unknown",
-      title: "Couldn't load your driver status",
+      title: "Couldn't load your verification status",
       message: error instanceof Error && error.message ? error.message : "Please try again.",
     };
   }
@@ -148,11 +159,11 @@ export async function submitDriverApplication(
         return {
           ok: false,
           code: "unknown",
-          title: "Application already submitted",
+          title: "Verification already submitted",
           message:
             status === "approved"
-              ? "Your driver application is already approved. No new application was saved."
-              : "Your driver application is already under review. You can update it only if it is rejected.",
+              ? "You are already a verified member. No new application was saved."
+              : "Your verification is already under review. You can resubmit only if it is rejected.",
         };
       }
     }
@@ -165,7 +176,7 @@ export async function submitDriverApplication(
       submittedAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     };
-    // A full overwrite (no merge) lets a rejected applicant resubmit cleanly and
+    // A full overwrite (no merge) lets a rejected member resubmit cleanly and
     // clears any previous review note; rules force status back to pending.
     await setDoc(driverRef, application);
     return {
@@ -186,7 +197,7 @@ export async function submitDriverApplication(
     return {
       ok: false,
       code: "unknown",
-      title: "Couldn't submit your application",
+      title: "Couldn't submit your verification",
       message:
         code === "permission-denied"
           ? "Firestore rejected the application. Check the licence details and try again."

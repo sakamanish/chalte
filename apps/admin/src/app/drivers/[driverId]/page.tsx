@@ -80,7 +80,7 @@ async function DriverApplicationDetail({
       <header className="mt-3 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-2xl font-extrabold tracking-tight text-brand-navy sm:text-3xl">
-            {application.applicant?.name ?? "Unnamed driver"}
+            {application.applicant?.name ?? "Unnamed member"}
           </h1>
           <p className="mt-1 text-sm text-brand-muted">
             {formatPhone(application.applicant?.phone ?? null)}
@@ -95,7 +95,7 @@ async function DriverApplicationDetail({
           role="status"
           className="mt-4 rounded-xl border border-brand-success/30 bg-brand-success-soft px-4 py-3 text-sm font-semibold text-brand-success-strong"
         >
-          Application {STATUS_LABELS[application.status].toLowerCase()}. The driver&apos;s status is
+          Application {STATUS_LABELS[application.status].toLowerCase()}. The member&apos;s status is
           now visible in the app.
         </p>
       ) : null}
@@ -103,11 +103,11 @@ async function DriverApplicationDetail({
       {application.status === "pending" ? null : (
         <p className="mt-4 rounded-xl border border-brand-border bg-brand-surface px-4 py-3 text-sm text-brand-navy-soft">
           {application.status === "approved"
-            ? "This driver is approved and can publish rides in the Chalte app."
+            ? "This member is verified and can host rides in the Chalte app."
             : application.status === "rejected"
-              ? "This driver was rejected. They can update and resubmit their application from the app."
+              ? "This member's application was rejected. They can update and resubmit it from the app."
               : application.status === "suspended"
-                ? "This driver is suspended and cannot publish rides."
+                ? "This member is suspended and cannot host rides."
                 : "This application has an unrecognised status and cannot be reviewed here."}
         </p>
       )}
@@ -121,9 +121,9 @@ async function DriverApplicationDetail({
             <Field label="Name" value={orDash(application.applicant?.name)} />
             <Field label="Phone" value={formatPhone(application.applicant?.phone ?? null)} />
             <Field label="Email" value={orDash(application.applicant?.email)} />
-            <Field label="Driver UID" value={application.uid} mono />
+            <Field label="Member UID" value={application.uid} mono />
             <Field label="Licence number" value={orDash(application.licenseNumber)} />
-            <Field label="Passenger seats" value={orDash(application.vehicle?.passengerSeats)} />
+            <Field label="Seats for riders" value={orDash(application.vehicle?.passengerSeats)} />
             <Field label="Vehicle make" value={orDash(application.vehicle?.make)} />
             <Field label="Vehicle model" value={orDash(application.vehicle?.model)} />
             <Field label="Registration number" value={orDash(application.vehicle?.registrationNumber)} />
@@ -228,7 +228,7 @@ function LicenceDocument({
       {isImage ? (
         <Image
           src={documentUrl}
-          alt={`Driving licence uploaded by driver ${driverId}`}
+          alt={`Licence uploaded by member ${driverId}`}
           width={960}
           height={720}
           unoptimized

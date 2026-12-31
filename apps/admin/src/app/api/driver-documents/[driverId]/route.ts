@@ -54,7 +54,9 @@ export async function GET(
     const [metadata] = await file.getMetadata();
     const [buffer] = await file.download();
     const reportedType = typeof metadata.contentType === "string" ? metadata.contentType : "";
-    const isPreviewable = /^(image\/|application\/pdf$)/.test(reportedType);
+    // Only inert raster images and PDF are rendered inline. Anything else
+    // (SVG, HTML, unknown types) is downloaded as an opaque attachment.
+    const isPreviewable = /^(image\/(jpeg|png|webp)|application\/pdf)$/.test(reportedType);
     const fileName = (storagePath.split("/").pop() ?? "licence").replace(/[^A-Za-z0-9._-]/g, "_");
 
     return new Response(new Uint8Array(buffer), {
@@ -64,6 +66,7 @@ export async function GET(
         "Content-Disposition": `${isPreviewable ? "inline" : "attachment"}; filename="${fileName}"`,
         "Cache-Control": "private, no-store",
         "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'; sandbox",
       },
     });
   } catch (error) {

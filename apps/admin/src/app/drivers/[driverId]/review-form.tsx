@@ -34,7 +34,7 @@ export function ReviewForm({ driverId }: { driverId: string }) {
           rows={3}
           maxLength={500}
           disabled={pending}
-          placeholder="Explain what needs to be fixed before the driver can reapply."
+          placeholder="Explain what needs to be fixed before the member can resubmit."
           className="mt-1.5 block w-full rounded-lg border border-brand-border-strong bg-brand-surface px-3.5 py-2.5 text-base text-brand-navy placeholder:text-brand-muted focus:border-brand-orange focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/40 disabled:opacity-70"
         />
         <p className="mt-1 text-xs text-brand-muted">
@@ -50,7 +50,7 @@ export function ReviewForm({ driverId }: { driverId: string }) {
           disabled={pending}
           className="inline-flex flex-1 items-center justify-center rounded-xl bg-brand-success-strong px-4 py-3 text-base font-bold text-white transition-colors hover:bg-[#0a5245] focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-navy focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-70"
         >
-          {pending ? "Saving…" : "Approve driver"}
+          {pending ? "Saving…" : "Approve member"}
         </button>
         <button
           type="submit"

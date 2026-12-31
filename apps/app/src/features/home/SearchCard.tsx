@@ -1,9 +1,17 @@
-import { useState } from "react";
+import type { PlaceLocation } from "@chalte/types";
+import { useReducer, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { Button } from "@/components/Button";
 import { TabIcon } from "@/components/TabIcon";
-import { TextField } from "@/components/TextField";
+import { LocationAutocompleteField } from "@/features/location/LocationAutocompleteField";
+import { getGeocodingProvider } from "@/features/location/geocoding";
+import {
+  EMPTY_SELECTION,
+  selectionReducer,
+  type EndpointField,
+} from "@/features/location/selectionCore";
+import { usePlaceAutocomplete } from "@/features/location/usePlaceAutocomplete";
 import {
   buildTravelDateOptions,
   dateOptionFor,
@@ -17,6 +25,10 @@ export interface RideSearch {
   to: string;
   date: string;
   seats: number;
+  /** Chosen origin, with its coordinates, when picked from suggestions. */
+  origin?: PlaceLocation;
+  /** Chosen destination, with its coordinates, when picked from suggestions. */
+  destination?: PlaceLocation;
 }
 
 export const MIN_PASSENGERS = 1;
@@ -25,19 +37,31 @@ const DATE_OPTION_COUNT = 7;
 
 interface SearchCardProps {
   onSearch: (search: RideSearch) => void;
+  onViewMap?: (origin: PlaceLocation, destination: PlaceLocation) => void;
 }
 
-interface SearchErrors {
-  from?: string;
-  to?: string;
+type SearchErrors = Partial<Record<EndpointField, string>>;
+
+function otherField(field: EndpointField): EndpointField {
+  return field === "origin" ? "destination" : "origin";
 }
 
-export function SearchCard({ onSearch }: SearchCardProps) {
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
+export function SearchCard({ onSearch, onViewMap }: SearchCardProps) {
+  const [fromText, setFromText] = useState("");
+  const [toText, setToText] = useState("");
+  const [selection, dispatch] = useReducer(selectionReducer, EMPTY_SELECTION);
+  const [activeField, setActiveField] = useState<EndpointField | null>(null);
   const [date, setDate] = useState(() => toIsoDate(new Date()));
   const [seats, setSeats] = useState(MIN_PASSENGERS);
   const [errors, setErrors] = useState<SearchErrors>({});
+  const [provider] = useState(() => getGeocodingProvider());
+
+  const originAutocomplete = usePlaceAutocomplete(fromText, selection.origin?.name ?? null, provider);
+  const destinationAutocomplete = usePlaceAutocomplete(
+    toText,
+    selection.destination?.name ?? null,
+    provider,
+  );
 
   const baseOptions = buildTravelDateOptions(DATE_OPTION_COUNT);
   const extraOption = baseOptions.some((option) => option.iso === date)
@@ -45,31 +69,86 @@ export function SearchCard({ onSearch }: SearchCardProps) {
     : dateOptionFor(date);
   const dateOptions: TravelDateOption[] = extraOption ? [extraOption, ...baseOptions] : baseOptions;
 
+  const textFor = (field: EndpointField) => (field === "origin" ? fromText : toText);
+  const setTextFor = (field: EndpointField, text: string) => {
+    if (field === "origin") setFromText(text);
+    else setToText(text);
+  };
+
+  const handleChangeText = (field: EndpointField, text: string) => {
+    setTextFor(field, text);
+    setActiveField(field);
+    // Editing a picked place drops its coordinates until a new suggestion is chosen.
+    if (selection[field]) {
+      dispatch({ type: "clear", field });
+    }
+    if (errors[field]) {
+      setErrors((current) => ({ ...current, [field]: undefined }));
+    }
+  };
+
+  const handleFocus = (field: EndpointField) => {
+    setActiveField(field);
+  };
+
+  const handleClear = (field: EndpointField) => {
+    setTextFor(field, "");
+    dispatch({ type: "clear", field });
+    setActiveField(field);
+    if (errors[field]) {
+      setErrors((current) => ({ ...current, [field]: undefined }));
+    }
+  };
+
+  const handleSelect = (field: EndpointField, place: PlaceLocation) => {
+    dispatch({ type: "select", field, place });
+    setTextFor(field, place.name);
+    if (errors[field]) {
+      setErrors((current) => ({ ...current, [field]: undefined }));
+    }
+    const nextField = otherField(field);
+    setActiveField(selection[nextField] || textFor(nextField).length > 0 ? null : nextField);
+  };
+
   const handleSwap = () => {
-    setFrom(to);
-    setTo(from);
+    setFromText(toText);
+    setToText(fromText);
+    dispatch({ type: "swap" });
+    setActiveField(null);
     setErrors({});
   };
 
   const handleSearch = () => {
-    const fromCity = from.trim();
-    const toCity = to.trim();
+    const fromCity = fromText.trim();
+    const toCity = toText.trim();
     const nextErrors: SearchErrors = {};
     if (!fromCity) {
-      nextErrors.from = "Enter the city you're starting from.";
+      nextErrors.origin = "Enter the city you're starting from.";
     }
     if (!toCity) {
-      nextErrors.to = "Enter the city you're travelling to.";
+      nextErrors.destination = "Enter the city you're travelling to.";
     }
     if (fromCity && toCity && fromCity.toLowerCase() === toCity.toLowerCase()) {
-      nextErrors.to = "Destination should be different from the starting city.";
+      nextErrors.destination = "Destination should be different from the starting city.";
     }
     setErrors(nextErrors);
-    if (nextErrors.from || nextErrors.to) {
+    if (nextErrors.origin || nextErrors.destination) {
       return;
     }
-    onSearch({ from: fromCity, to: toCity, date, seats });
+    setActiveField(null);
+    onSearch({
+      from: fromCity,
+      to: toCity,
+      date,
+      seats,
+      ...(selection.origin ? { origin: selection.origin } : {}),
+      ...(selection.destination ? { destination: selection.destination } : {}),
+    });
   };
+
+  const mapOrigin = selection.origin;
+  const mapDestination = selection.destination;
+  const canPreviewMap = Boolean(onViewMap && mapOrigin && mapDestination);
 
   return (
     <View style={styles.card} testID="ride-search-card">
@@ -84,39 +163,41 @@ export function SearchCard({ onSearch }: SearchCardProps) {
       </View>
 
       <View style={styles.cities}>
-        <TextField
-          label="From"
-          placeholder="Starting city, e.g. Pune"
-          value={from}
-          onChangeText={(value) => {
-            setFrom(value);
-            if (errors.from) {
-              setErrors((current) => ({ ...current, from: undefined }));
-            }
-          }}
-          autoCapitalize="words"
-          autoCorrect={false}
-          returnKeyType="next"
-          error={errors.from}
-          testID="from-city-input"
-        />
-        <TextField
-          label="To"
-          placeholder="Destination city, e.g. Mumbai"
-          value={to}
-          onChangeText={(value) => {
-            setTo(value);
-            if (errors.to) {
-              setErrors((current) => ({ ...current, to: undefined }));
-            }
-          }}
-          autoCapitalize="words"
-          autoCorrect={false}
-          returnKeyType="done"
-          onSubmitEditing={handleSearch}
-          error={errors.to}
-          testID="to-city-input"
-        />
+        <View style={styles.fieldsColumn}>
+          <LocationAutocompleteField
+            field="origin"
+            label="From"
+            placeholder="Starting city, e.g. Pune"
+            value={fromText}
+            selected={selection.origin}
+            active={activeField === "origin"}
+            autocomplete={originAutocomplete}
+            error={errors.origin}
+            returnKeyType="next"
+            onChangeText={(text) => handleChangeText("origin", text)}
+            onFocus={() => handleFocus("origin")}
+            onClear={() => handleClear("origin")}
+            onSelect={(place) => handleSelect("origin", place)}
+            onRetry={originAutocomplete.retry}
+          />
+          <LocationAutocompleteField
+            field="destination"
+            label="To"
+            placeholder="Destination city, e.g. Mumbai"
+            value={toText}
+            selected={selection.destination}
+            active={activeField === "destination"}
+            autocomplete={destinationAutocomplete}
+            error={errors.destination}
+            returnKeyType="done"
+            onChangeText={(text) => handleChangeText("destination", text)}
+            onFocus={() => handleFocus("destination")}
+            onClear={() => handleClear("destination")}
+            onSelect={(place) => handleSelect("destination", place)}
+            onRetry={destinationAutocomplete.retry}
+            onSubmitEditing={handleSearch}
+          />
+        </View>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Swap from and to cities"
@@ -166,7 +247,7 @@ export function SearchCard({ onSearch }: SearchCardProps) {
 
       <View style={styles.passengerRow}>
         <View style={styles.passengerCopy}>
-          <Text style={styles.groupLabel}>Passengers</Text>
+          <Text style={styles.groupLabel}>Seats needed</Text>
           <Text style={styles.passengerHint}>
             {seats === 1 ? "1 seat needed" : `${seats} seats needed`}
           </Text>
@@ -174,7 +255,7 @@ export function SearchCard({ onSearch }: SearchCardProps) {
         <View style={styles.stepper}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Remove a passenger"
+            accessibilityLabel="Remove a seat"
             accessibilityState={{ disabled: seats <= MIN_PASSENGERS }}
             disabled={seats <= MIN_PASSENGERS}
             onPress={() => setSeats((current) => Math.max(MIN_PASSENGERS, current - 1))}
@@ -185,14 +266,14 @@ export function SearchCard({ onSearch }: SearchCardProps) {
           </Pressable>
           <Text
             style={styles.stepperValue}
-            accessibilityLabel={`${seats} ${seats === 1 ? "passenger" : "passengers"}`}
+            accessibilityLabel={`${seats} ${seats === 1 ? "seat" : "seats"}`}
             testID="passenger-count"
           >
             {seats}
           </Text>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Add a passenger"
+            accessibilityLabel="Add a seat"
             accessibilityState={{ disabled: seats >= MAX_PASSENGERS }}
             disabled={seats >= MAX_PASSENGERS}
             onPress={() => setSeats((current) => Math.min(MAX_PASSENGERS, current + 1))}
@@ -206,6 +287,18 @@ export function SearchCard({ onSearch }: SearchCardProps) {
       </View>
 
       <Button label="Search Rides" onPress={handleSearch} testID="search-rides-button" />
+
+      {canPreviewMap && onViewMap && mapOrigin && mapDestination ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Preview selected route on map"
+          onPress={() => onViewMap(mapOrigin, mapDestination)}
+          testID="view-route-map-button"
+          style={({ pressed }) => [styles.mapLink, pressed && styles.swapButtonPressed]}
+        >
+          <Text style={styles.mapLinkText}>Preview this route on the map</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -247,13 +340,16 @@ const styles = StyleSheet.create({
     ...typography.caption,
   },
   cities: {
-    position: "relative",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+  },
+  fieldsColumn: {
+    flex: 1,
+    minWidth: 0,
     gap: spacing.md,
   },
   swapButton: {
-    position: "absolute",
-    right: spacing.md,
-    top: 66,
     width: 36,
     height: 36,
     borderRadius: 18,
@@ -387,6 +483,21 @@ const styles = StyleSheet.create({
     textAlign: "center",
     fontSize: 18,
     fontWeight: "800",
+    color: colors.ink,
+  },
+  mapLink: {
+    minHeight: 44,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    backgroundColor: colors.surface,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: spacing.lg,
+  },
+  mapLinkText: {
+    fontSize: 14,
+    fontWeight: "700",
     color: colors.ink,
   },
 });

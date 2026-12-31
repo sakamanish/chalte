@@ -1,12 +1,19 @@
+import type { RideRecord } from "@chalte/types";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { StyleSheet, Text, View } from "react-native";
+import { useEffect, useState } from "react";
+import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 
 import { AuthHeading } from "@/components/AuthScaffold";
 import { Button } from "@/components/Button";
 import { NoticeBanner } from "@/components/NoticeBanner";
 import { TabScreen } from "@/components/TabScreen";
 import { TabIcon } from "@/components/TabIcon";
+import { useAuth } from "@/features/auth/AuthProvider";
+import { RideResultCard } from "@/features/rides/RideResultCard";
+import { isValidIsoDate } from "@/features/rides/rideCore";
+import { searchRides } from "@/features/rides/rideService";
 import { describeTravelDate } from "@/features/search/searchDates";
+import { ROUTES } from "@/lib/routes";
 import { colors, radii, spacing, typography } from "@/theme";
 
 function firstParam(value: string | string[] | undefined): string | null {
@@ -16,8 +23,15 @@ function firstParam(value: string | string[] | undefined): string | null {
   return value ?? null;
 }
 
+type LoadState =
+  | { status: "idle" }
+  | { status: "loading" }
+  | { status: "error"; title: string; message: string }
+  | { status: "loaded"; rides: RideRecord[] };
+
 export default function SearchRoute() {
   const router = useRouter();
+  const { user } = useAuth();
   const params = useLocalSearchParams<{
     from?: string | string[];
     to?: string | string[];
@@ -30,7 +44,32 @@ export default function SearchRoute() {
   const date = firstParam(params.date) ?? "";
   const seatsValue = Number(firstParam(params.seats));
   const seats = Number.isFinite(seatsValue) && seatsValue > 0 ? Math.round(seatsValue) : null;
-  const hasSearch = Boolean(from && to && date);
+  const hasSearch = Boolean(from && to && isValidIsoDate(date));
+  const [state, setState] = useState<LoadState>({ status: "idle" });
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      if (!hasSearch) {
+        setState({ status: "idle" });
+        return;
+      }
+      setState({ status: "loading" });
+      const result = await searchRides({ from, to, date, seats: seats ?? 1 });
+      if (!active) return;
+      if (result.ok) {
+        setState({ status: "loaded", rides: result.data });
+      } else {
+        setState({ status: "error", title: result.title, message: result.message });
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [hasSearch, from, to, date, seats, attempt]);
+
+  const retry = () => setAttempt((value) => value + 1);
 
   return (
     <TabScreen testID="search-screen">
@@ -51,29 +90,78 @@ export default function SearchRoute() {
             </Text>
             <Text style={styles.summaryMeta}>
               {describeTravelDate(date)}
-              {seats ? ` · ${seats} ${seats === 1 ? "passenger" : "passengers"}` : ""}
+              {seats ? ` · ${seats} ${seats === 1 ? "seat" : "seats"}` : ""}
             </Text>
           </View>
         </View>
       ) : null}
 
-      <NoticeBanner
-        tone="info"
-        title="Ride search is coming soon"
-        message={
-          hasSearch
-            ? "Your route is saved for when search goes live. Matching rides will appear here in a later update — nothing is shown yet."
-            : "Soon you'll be able to enter a route and see drivers heading your way. Start from the search box on Home."
-        }
-        testID="search-coming-soon"
-      />
-
-      <Button
-        label="Back to home"
-        variant="secondary"
-        onPress={() => router.navigate("/home")}
-        testID="search-go-home-button"
-      />
+      {!hasSearch ? (
+        <>
+          <NoticeBanner
+            tone="info"
+            title="Tell us where you're going"
+            message="Enter your starting point, destination and travel date on Home, then search to see matching rides."
+            testID="search-no-query"
+          />
+          <Button
+            label="Back to home"
+            variant="secondary"
+            onPress={() => router.navigate(ROUTES.root)}
+            testID="search-go-home-button"
+          />
+        </>
+      ) : state.status === "loading" || state.status === "idle" ? (
+        <View
+          style={styles.loadingCard}
+          accessibilityLabel="Loading matching rides"
+          testID="search-loading"
+        >
+          <ActivityIndicator size="large" color={colors.primary} />
+          <Text style={styles.loadingText}>Finding rides for your route…</Text>
+        </View>
+      ) : state.status === "error" ? (
+        <>
+          <NoticeBanner
+            tone="error"
+            title={state.title}
+            message={state.message}
+            testID="search-error"
+          />
+          <Button label="Try again" variant="secondary" onPress={retry} testID="search-retry" />
+        </>
+      ) : state.rides.length === 0 ? (
+        <>
+          <View style={styles.emptyCard} testID="search-empty">
+            <Text style={styles.emptyTitle}>No rides match yet</Text>
+            <Text style={styles.emptyBody}>
+              No one has published a ride from {from} to {to} on {describeTravelDate(date)} yet.
+              Try another date, or publish a ride yourself if you are travelling this route.
+            </Text>
+          </View>
+          <Button
+            label="Publish a ride"
+            variant="secondary"
+            onPress={() => router.push(ROUTES.publish)}
+            testID="search-publish-button"
+          />
+        </>
+      ) : (
+        <View style={styles.results} testID="search-results">
+          <Text style={styles.resultsCount} testID="search-results-count">
+            {state.rides.length} {state.rides.length === 1 ? "ride" : "rides"} found
+          </Text>
+          {state.rides.map((ride) => (
+            <RideResultCard key={ride.id} ride={ride} isOwnRide={ride.driverId === user?.uid} />
+          ))}
+          <Button
+            label="Publish a ride"
+            variant="secondary"
+            onPress={() => router.push(ROUTES.publish)}
+            testID="search-publish-button"
+          />
+        </View>
+      )}
     </TabScreen>
   );
 }
@@ -108,5 +196,38 @@ const styles = StyleSheet.create({
   },
   summaryMeta: {
     ...typography.caption,
+  },
+  loadingCard: {
+    alignItems: "center",
+    gap: spacing.md,
+    paddingVertical: spacing.xxl,
+  },
+  loadingText: {
+    ...typography.caption,
+  },
+  emptyCard: {
+    backgroundColor: colors.surface,
+    borderRadius: radii.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.lg,
+    gap: spacing.sm,
+  },
+  emptyTitle: {
+    fontSize: 17,
+    fontWeight: "800",
+    color: colors.ink,
+  },
+  emptyBody: {
+    fontSize: 15,
+    lineHeight: 22,
+    color: colors.inkSoft,
+  },
+  results: {
+    gap: spacing.md,
+  },
+  resultsCount: {
+    ...typography.caption,
+    fontWeight: "700",
   },
 });

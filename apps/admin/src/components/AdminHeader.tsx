@@ -26,7 +26,7 @@ export function AdminHeader({ email, active }: AdminHeaderProps) {
                 : "text-brand-navy-soft hover:bg-brand-muted-surface"
             }`}
           >
-            Driver verification
+            Member verification
           </Link>
         </nav>
         <div className="ml-auto flex items-center gap-3">

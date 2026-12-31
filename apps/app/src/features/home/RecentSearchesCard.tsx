@@ -36,7 +36,7 @@ export function RecentSearchesCard({ searches, onSelect, onClear }: RecentSearch
         <Pressable
           key={`${search.from}-${search.to}-${search.date}-${search.seats}-${index}`}
           accessibilityRole="button"
-          accessibilityLabel={`Search again: ${search.from} to ${search.to}, ${describeTravelDate(search.date)}, ${search.seats} ${search.seats === 1 ? "passenger" : "passengers"}`}
+          accessibilityLabel={`Search again: ${search.from} to ${search.to}, ${describeTravelDate(search.date)}, ${search.seats} ${search.seats === 1 ? "seat" : "seats"}`}
           onPress={() => onSelect(search)}
           testID={`recent-search-${index}`}
           style={({ pressed }) => [
@@ -54,7 +54,7 @@ export function RecentSearchesCard({ searches, onSelect, onClear }: RecentSearch
             </Text>
             <Text style={styles.meta}>
               {describeTravelDate(search.date)} · {search.seats}{" "}
-              {search.seats === 1 ? "passenger" : "passengers"}
+              {search.seats === 1 ? "seat" : "seats"}
             </Text>
           </View>
           <Text style={styles.chevron}>›</Text>

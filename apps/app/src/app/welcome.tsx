@@ -1,4 +1,6 @@
 import { useRouter } from "expo-router";
+
+import { ROUTES } from "@/lib/routes";
 import { StyleSheet, Text, View } from "react-native";
 
 import { AuthHeading, AuthScaffold } from "@/components/AuthScaffold";
@@ -34,7 +36,7 @@ export default function WelcomeScreen() {
         <AuthHeading
           eyebrow="Intercity carpooling"
           title="Share the road. Split the cost."
-          subtitle="Travel between cities with people heading the same way. Join as a rider, or turn your empty seats into shared fuel money."
+          subtitle="Travel between cities with people heading the same way. Join as a rider, or become a verified member and turn your empty seats into shared fuel money."
         />
       </View>
 
@@ -63,13 +65,13 @@ export default function WelcomeScreen() {
         <Button
           label="Get started"
           testID="get-started-button"
-          onPress={() => router.push({ pathname: "/phone", params: { mode: "signup" } })}
+          onPress={() => router.push({ pathname: ROUTES.phone, params: { mode: "signup" } })}
         />
         <Button
           label="I already have an account"
           variant="secondary"
           testID="login-button"
-          onPress={() => router.push({ pathname: "/phone", params: { mode: "login" } })}
+          onPress={() => router.push({ pathname: ROUTES.phone, params: { mode: "login" } })}
         />
       </View>
     </AuthScaffold>

@@ -518,6 +518,38 @@ describe("drivers, rides, bookings, otpSessions and auditLogs", () => {
     );
   });
 
+  test("ride host name, vehicle summary and note are accepted only as bounded strings", async () => {
+    await seedDriver("driver-approved", "approved");
+    const db = dbFor("driver-approved");
+    await assertSucceeds(
+      setDoc(
+        doc(db, "rides/ride-with-note"),
+        ridePayload({
+          driverId: "driver-approved",
+          driverName: "Asha",
+          vehicleSummary: "SUV · Maruti Suzuki Ertiga · MH12AB1234",
+          origin: { city: "Pune", name: "Pune, Maharashtra", latitude: 18.5204, longitude: 73.8567 },
+          notes: "Pickup near the station",
+        }),
+      ),
+    );
+    await assertFails(
+      setDoc(doc(db, "rides/ride-note-too-long"), ridePayload({ driverId: "driver-approved", notes: "x".repeat(301) })),
+    );
+    await assertFails(
+      setDoc(doc(db, "rides/ride-note-empty"), ridePayload({ driverId: "driver-approved", notes: "" })),
+    );
+    await assertFails(
+      setDoc(doc(db, "rides/ride-note-type"), ridePayload({ driverId: "driver-approved", notes: 42 })),
+    );
+    await assertFails(
+      setDoc(doc(db, "rides/ride-summary-too-long"), ridePayload({ driverId: "driver-approved", vehicleSummary: "x".repeat(161) })),
+    );
+    await assertFails(
+      setDoc(doc(db, "rides/ride-name-empty"), ridePayload({ driverId: "driver-approved", driverName: "" })),
+    );
+  });
+
   test("rides are readable only when signed in and editable only by admins", async () => {
     await seedDriver("driver-approved", "approved");
     await testEnv.withSecurityRulesDisabled(async (ctx) => {

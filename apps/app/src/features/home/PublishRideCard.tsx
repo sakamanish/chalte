@@ -29,7 +29,7 @@ export function PublishRideCard({ onPress }: PublishRideCardProps) {
       </View>
       <View style={styles.footerRow}>
         <Text style={styles.cta}>Publish a ride</Text>
-        <Text style={styles.footnote}>Only approved drivers can publish rides.</Text>
+        <Text style={styles.footnote}>Only verified members can host rides.</Text>
       </View>
     </Pressable>
   );

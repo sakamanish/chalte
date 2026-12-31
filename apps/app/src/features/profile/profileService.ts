@@ -1,44 +1,35 @@
 import type { AuthFailure, AuthResult } from "@/features/auth/authService";
 import { getFirebaseClient } from "@/lib/firebase";
-import { extensionForMime, readFileBlob, type PickedFile } from "@/lib/pickDocument";
-import { getDownloadURL, ref, uploadBytes } from "firebase/storage";
+import type { PickedFile } from "@/lib/pickDocument";
+import { uploadDocumentFile } from "@/lib/uploadDocument";
+import {
+  extensionForMime,
+  uploadWithRetry,
+  validateProfilePhoto,
+  type UploadFailure,
+} from "@/lib/uploadCore";
+import { getDownloadURL, ref } from "firebase/storage";
 
-export const PROFILE_PHOTO_MAX_BYTES = 5 * 1024 * 1024;
+export { PROFILE_PHOTO_MAX_BYTES } from "@/lib/uploadCore";
 
-function storageFailure(error: unknown, subject: string): AuthFailure {
-  const code =
-    typeof error === "object" && error !== null && "code" in error
-      ? String((error as { code?: unknown }).code)
-      : "";
-  if (code === "storage/unauthorized") {
-    return {
-      ok: false,
-      code: "unknown",
-      title: `Couldn't upload the ${subject}`,
-      message: `Firebase Storage rejected the ${subject} (wrong file type, too large, or session expired). Nothing was uploaded.`,
-    };
+function photoFailure(failure: UploadFailure): AuthFailure {
+  if (failure.code === "too_large") {
+    return { ok: false, code: "unknown", title: "Photo is too large", message: failure.message };
   }
-  if (code === "storage/unauthenticated") {
-    return {
-      ok: false,
-      code: "unknown",
-      title: "Session expired",
-      message: `Sign in again before uploading your ${subject}. Nothing was uploaded.`,
-    };
+  if (failure.code === "unsupported_type") {
+    return { ok: false, code: "unknown", title: "Use an image for your photo", message: failure.message };
   }
-  if (code === "storage/retry-limit-exceeded" || /network|offline|fetch/i.test(String(error))) {
-    return {
-      ok: false,
-      code: "network",
-      title: "Connection problem",
-      message: `Couldn't upload the ${subject}. Check your internet connection and try again.`,
-    };
+  if (failure.code === "network") {
+    return { ok: false, code: "network", title: "Connection problem", message: failure.message };
+  }
+  if (failure.code === "unauthenticated" || failure.code === "unauthorized") {
+    return { ok: false, code: "unknown", title: "Session expired", message: failure.message };
   }
   return {
     ok: false,
     code: "unknown",
-    title: `Couldn't upload the ${subject}`,
-    message: error instanceof Error && error.message ? error.message : "Please try again.",
+    title: "Couldn't upload the profile photo",
+    message: failure.message,
   };
 }
 
@@ -46,34 +37,37 @@ export async function uploadProfilePhoto(
   uid: string,
   file: PickedFile,
 ): Promise<AuthResult<{ photoURL: string }>> {
-  const mimeType = file.mimeType ?? "image/jpeg";
-  if (!mimeType.startsWith("image/")) {
-    return {
-      ok: false,
-      code: "unknown",
-      title: "Use an image for your photo",
-      message: "Choose a JPG, PNG, WebP or HEIC image. Nothing was uploaded.",
-    };
+  const validated = validateProfilePhoto({
+    mimeType: file.mimeType,
+    fileName: file.name,
+    size: file.size,
+  });
+  if (!validated.ok) {
+    return photoFailure(validated.failure);
   }
-  if (file.size !== null && file.size > PROFILE_PHOTO_MAX_BYTES) {
-    return {
-      ok: false,
-      code: "unknown",
-      title: "Photo is too large",
-      message: "Choose an image under 5 MB. Nothing was uploaded.",
-    };
+
+  const storagePath = `profilePhotos/${uid}/avatar-${Date.now()}.${extensionForMime(validated.mimeType)}`;
+  const upload = await uploadWithRetry((onProgress) =>
+    uploadDocumentFile({
+      storagePath,
+      mimeType: validated.mimeType,
+      file,
+      onProgress,
+    }),
+  );
+  if (!upload.ok) {
+    return photoFailure(upload);
   }
 
   try {
-    const blob = await readFileBlob(file);
-    const storageRef = ref(
-      getFirebaseClient().storage,
-      `profilePhotos/${uid}/avatar-${Date.now()}.${extensionForMime(mimeType)}`,
-    );
-    await uploadBytes(storageRef, blob, { contentType: mimeType });
-    const photoURL = await getDownloadURL(storageRef);
+    const photoURL = await getDownloadURL(ref(getFirebaseClient().storage, storagePath));
     return { ok: true, data: { photoURL } };
   } catch (error) {
-    return storageFailure(error, "profile photo");
+    return {
+      ok: false,
+      code: /network|offline/i.test(String(error)) ? "network" : "unknown",
+      title: "Couldn't finish saving the profile photo",
+      message: "The photo was uploaded but its link couldn't be read. Check your connection and try again.",
+    };
   }
 }

@@ -25,7 +25,7 @@ export default function LoginPage() {
             Admin
           </p>
           <h1 id="login-title" className="mt-1 text-2xl font-extrabold tracking-tight text-brand-navy">
-            Sign in to review drivers
+            Sign in to review member verifications
           </h1>
           <p className="mt-2 text-sm text-brand-muted">
             Use a Firebase Auth email/password account that has the admin claim.

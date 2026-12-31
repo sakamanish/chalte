@@ -15,6 +15,9 @@ import {
   uploadLicenceDocument,
 } from "@/features/driver/driverService";
 import { pickDocument, type PickedFile } from "@/lib/pickDocument";
+import { ROUTES } from "@/lib/routes";
+import type { UploadProgress } from "@/lib/uploadCore";
+import { canSubmitVerification } from "@/lib/verification";
 import { colors, radii, spacing, typography } from "@/theme";
 
 function formatBytes(bytes: number | null): string {
@@ -43,6 +46,10 @@ export default function DriverApplyScreen() {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [licenceError, setLicenceError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<UploadProgress | null>(null);
+  const [uploadRetry, setUploadRetry] = useState<{ retryNumber: number; attemptsLeft: number } | null>(
+    null,
+  );
   const [notice, setNotice] = useState<{
     tone: NoticeTone;
     title: string;
@@ -86,15 +93,15 @@ export default function DriverApplyScreen() {
   }
 
   if (status !== "authenticated") {
-    return <Redirect href="/welcome" />;
+    return <Redirect href={ROUTES.welcome} />;
   }
 
   if (!profile || !user) {
-    return <Redirect href="/register" />;
+    return <Redirect href={ROUTES.register} />;
   }
 
   if (blocked) {
-    return <Redirect href="/driver-status" />;
+    return <Redirect href={ROUTES.driverStatus} />;
   }
 
   if (checking) {
@@ -158,14 +165,42 @@ export default function DriverApplyScreen() {
     setFieldErrors({});
 
     if (!licenceFile && !existingPath) {
-      setLicenceError("Upload a photo or PDF of your driving licence.");
+      setLicenceError("Upload a photo or PDF of your licence.");
       return;
     }
 
     setSubmitting(true);
+    // Re-check the stored status before uploading: the fixed licence path must
+    // never replace the file attached to a pending or approved application.
+    const current = await fetchDriverApplication(user.uid);
+    if (!current.ok) {
+      setSubmitting(false);
+      setNotice({ tone: "error", title: current.title, message: current.message });
+      return;
+    }
+    if (!canSubmitVerification(current.data)) {
+      setSubmitting(false);
+      setNotice({
+        tone: "error",
+        title: "Verification already submitted",
+        message:
+          current.data?.status === "approved"
+            ? "You are already a verified member, so your licence on file was not changed."
+            : "Your verification is already under review, so your licence on file was not changed.",
+      });
+      return;
+    }
+
     let licenceStoragePath = existingPath;
     if (licenceFile) {
-      const upload = await uploadLicenceDocument(user.uid, licenceFile);
+      setUploadProgress({ bytesTransferred: 0, totalBytes: licenceFile.size ?? 0, percent: 0 });
+      setUploadRetry(null);
+      const upload = await uploadLicenceDocument(user.uid, licenceFile, {
+        onProgress: setUploadProgress,
+        onRetry: (retryNumber, attemptsLeft) => setUploadRetry({ retryNumber, attemptsLeft }),
+      });
+      setUploadProgress(null);
+      setUploadRetry(null);
       if (!upload.ok) {
         setSubmitting(false);
         setNotice({ tone: "error", title: upload.title, message: upload.message });
@@ -175,7 +210,7 @@ export default function DriverApplyScreen() {
     }
     if (!licenceStoragePath) {
       setSubmitting(false);
-      setLicenceError("Upload a photo or PDF of your driving licence.");
+      setLicenceError("Upload a photo or PDF of your licence.");
       return;
     }
 
@@ -185,7 +220,7 @@ export default function DriverApplyScreen() {
       setNotice({ tone: "error", title: result.title, message: result.message });
       return;
     }
-    router.replace("/driver-status");
+    router.replace(ROUTES.driverStatus);
   };
 
   const isResubmission = existingPath !== null;
@@ -197,19 +232,19 @@ export default function DriverApplyScreen() {
 
   return (
     <AuthScaffold
-      onBack={() => router.replace("/profile")}
+      onBack={() => router.replace(ROUTES.profile)}
       backLabel="Profile"
       testID="driver-apply-screen"
     >
       <AuthHeading
-        eyebrow="Driver onboarding"
-        title={isResubmission ? "Update your application" : "Become a driver"}
-        subtitle="Share your driving licence and vehicle details. An admin reviews every application before you can offer rides."
+        eyebrow="Member verification"
+        title={isResubmission ? "Resubmit your verification" : "Become a verified member"}
+        subtitle="Share your licence and vehicle details. An admin reviews every application before you can host rides. You only verify once."
       />
 
       <View style={styles.form}>
         <TextField
-          label="Driving licence number"
+          label="Licence number"
           testID="licence-number-input"
           value={licenceNumber}
           onChangeText={(next) => {
@@ -225,10 +260,10 @@ export default function DriverApplyScreen() {
         />
 
         <View style={styles.uploadBlock}>
-          <Text style={styles.label}>Driving licence photo or PDF</Text>
+          <Text style={styles.label}>Licence photo or PDF</Text>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Upload driving licence"
+            accessibilityLabel="Upload licence"
             testID="pick-licence-button"
             disabled={submitting}
             onPress={() => void handlePickLicence()}
@@ -255,6 +290,22 @@ export default function DriverApplyScreen() {
               can view it.
             </Text>
           )}
+          {uploadProgress ? (
+            <View style={styles.progressBlock} testID="licence-upload-progress">
+              <View
+                style={styles.progressTrack}
+                accessibilityRole="progressbar"
+                accessibilityValue={{ min: 0, max: 100, now: Math.round(uploadProgress.percent * 100) }}
+              >
+                <View style={[styles.progressFill, { width: `${Math.round(uploadProgress.percent * 100)}%` }]} />
+              </View>
+              <Text style={styles.fileName}>
+                {uploadRetry
+                  ? `Connection dropped — retry ${uploadRetry.retryNumber} (${uploadRetry.attemptsLeft} left)…`
+                  : `Uploading… ${Math.round(uploadProgress.percent * 100)}%`}
+              </Text>
+            </View>
+          ) : null}
         </View>
 
         <TextField
@@ -304,7 +355,7 @@ export default function DriverApplyScreen() {
         />
 
         <TextField
-          label="Passenger seats available"
+          label="Seats available for riders"
           testID="passenger-seats-input"
           value={seats}
           onChangeText={(next) => {
@@ -315,7 +366,7 @@ export default function DriverApplyScreen() {
           keyboardType="number-pad"
           maxLength={1}
           editable={!submitting}
-          hint="Seats for passengers, not counting you as the driver (1–6)."
+          hint="Seats for riders, not counting you as the ride host (1–6)."
           error={fieldErrors["vehicle.passengerSeats"] ?? null}
         />
 
@@ -331,12 +382,14 @@ export default function DriverApplyScreen() {
         <Button
           label={
             submitting
-              ? isResubmission
-                ? "Resubmitting…"
-                : "Submitting…"
+              ? uploadProgress
+                ? `Uploading ${Math.round(uploadProgress.percent * 100)}%…`
+                : isResubmission
+                  ? "Resubmitting…"
+                  : "Submitting…"
               : isResubmission
-                ? "Resubmit application"
-                : "Submit application"
+                ? "Resubmit verification"
+                : "Submit verification"
           }
           onPress={() => void handleSubmit()}
           loading={submitting}
@@ -391,5 +444,19 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "700",
     color: colors.error,
+  },
+  progressBlock: {
+    gap: 4,
+    marginTop: 4,
+  },
+  progressTrack: {
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: colors.primarySoft,
+    overflow: "hidden",
+  },
+  progressFill: {
+    height: 6,
+    backgroundColor: colors.primary,
   },
 });

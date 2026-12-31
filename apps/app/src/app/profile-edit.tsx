@@ -6,6 +6,8 @@ import {
   type Gender,
 } from "@chalte/validation";
 import { Redirect, useRouter } from "expo-router";
+
+import { ROUTES } from "@/lib/routes";
 import { useState } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 
@@ -45,11 +47,11 @@ export default function ProfileEditScreen() {
   }
 
   if (status !== "authenticated") {
-    return <Redirect href="/welcome" />;
+    return <Redirect href={ROUTES.welcome} />;
   }
 
   if (!profile || !user) {
-    return <Redirect href="/register" />;
+    return <Redirect href={ROUTES.register} />;
   }
 
   const handleSave = async () => {
@@ -82,12 +84,12 @@ export default function ProfileEditScreen() {
     }
     await refreshProfile();
     setSaving(false);
-    router.replace("/profile");
+    router.replace(ROUTES.profile);
   };
 
   return (
     <AuthScaffold
-      onBack={() => router.replace("/profile")}
+      onBack={() => router.replace(ROUTES.profile)}
       backLabel="Profile"
       testID="profile-edit-screen"
     >
