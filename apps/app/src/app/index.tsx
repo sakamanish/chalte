@@ -1,74 +1,76 @@
-import { Screen } from "@chalte/ui";
-import { StyleSheet, Text, View, useWindowDimensions } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { Redirect } from "expo-router";
+import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 
-export default function HomeScreen() {
-  const { width } = useWindowDimensions();
-  const isWide = width >= 768;
+import { BrandMark } from "@/components/BrandMark";
+import { Button } from "@/components/Button";
+import { NoticeBanner } from "@/components/NoticeBanner";
+import { useAuth } from "@/features/auth/AuthProvider";
+import { colors, spacing, typography } from "@/theme";
 
-  return (
-    <Screen style={styles.screen} testID="home-screen">
-      <SafeAreaView style={styles.safeArea} edges={["top", "bottom"]}>
-        <View style={[styles.content, isWide && styles.contentWide]}>
-          <View style={styles.badge}>
-            <Text style={styles.badgeText}>CHALTE</Text>
+export default function IndexGate() {
+  const { status, profile, profileLoading, profileError, refreshProfile, signOut } = useAuth();
+
+  if (status === "loading" || (status === "authenticated" && profileLoading)) {
+    return (
+      <View style={styles.centered} testID="auth-loading" role="main">
+        <BrandMark size={44} />
+        <ActivityIndicator
+          color={colors.primaryText}
+          style={styles.spinner}
+          accessibilityLabel="Loading"
+        />
+        <Text style={typography.body}>Checking your session…</Text>
+      </View>
+    );
+  }
+
+  if (status === "authenticated") {
+    if (profileError) {
+      return (
+        <View style={styles.centered}>
+          <View style={styles.errorCard}>
+            <NoticeBanner tone="error" title="Couldn't load your profile" message={profileError} />
+            <Button label="Try again" onPress={() => void refreshProfile()} />
+            <Button label="Sign out" variant="secondary" onPress={() => void signOut()} />
           </View>
-          <Text style={[styles.title, isWide && styles.titleWide]}>Chalte</Text>
-          <Text style={styles.subtitle}>
-            Intercity carpooling across India. The app foundation is ready: Expo Router, shared
-            packages and web support.
-          </Text>
         </View>
-      </SafeAreaView>
-    </Screen>
-  );
+      );
+    }
+    if (profile?.isActive === false) {
+      return (
+        <View style={styles.centered}>
+          <View style={styles.errorCard}>
+            <NoticeBanner
+              tone="warning"
+              title="Account paused"
+              message="Your Chalte account is not active right now. Contact support if you think this is a mistake."
+            />
+            <Button label="Sign out" variant="secondary" onPress={() => void signOut()} />
+          </View>
+        </View>
+      );
+    }
+    return <Redirect href={profile ? "/home" : "/register"} />;
+  }
+
+  return <Redirect href="/welcome" />;
 }
 
 const styles = StyleSheet.create({
-  screen: {
-    backgroundColor: "#F5F7F6",
-  },
-  safeArea: {
+  centered: {
     flex: 1,
-  },
-  content: {
-    flex: 1,
+    alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: 24,
-    maxWidth: 720,
+    backgroundColor: colors.background,
+    padding: spacing.xl,
+    gap: spacing.md,
+  },
+  spinner: {
+    marginTop: spacing.sm,
+  },
+  errorCard: {
     width: "100%",
-    alignSelf: "center",
-  },
-  contentWide: {
-    paddingHorizontal: 48,
-  },
-  badge: {
-    alignSelf: "flex-start",
-    backgroundColor: "#1F6F5C",
-    borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-    marginBottom: 16,
-  },
-  badgeText: {
-    color: "#FFFFFF",
-    fontSize: 12,
-    fontWeight: "700",
-    letterSpacing: 1.5,
-  },
-  title: {
-    color: "#10231E",
-    fontSize: 40,
-    fontWeight: "800",
-    marginBottom: 12,
-  },
-  titleWide: {
-    fontSize: 56,
-  },
-  subtitle: {
-    color: "#3D4F49",
-    fontSize: 17,
-    lineHeight: 26,
-    maxWidth: 520,
+    maxWidth: 420,
+    gap: spacing.md,
   },
 });

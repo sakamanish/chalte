@@ -1,8 +1,8 @@
-# Chalte data model (planned)
+# Chalte data model
 
-> Status: planned. No Firestore, Storage or rules are configured in this stage. This document
-> records the intended shape so packages, validation schemas and functions can be designed
-> against it in the next stage.
+> Status: Firebase foundation configured. Firestore and Storage rules and the initial composite
+> indexes live in `firebase/`. Not done yet: linking a real Firebase project, deploying rules
+> and the Cloud Functions that write bookings, OTP sessions and audit logs.
 
 ## Conventions
 
@@ -15,23 +15,45 @@
 
 ## Collections (draft)
 
-| Collection    | Purpose                         | Key fields                                                                                                  |
-| ------------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `users`       | Riders and drivers              | `phone`, `name`, `role`, `isActive`                                                                         |
-| `drivers`     | Driver profile and verification | `userId`, `vehicle`, `status`                                                                               |
-| `rides`       | Offered trips                   | `driverId`, `origin`, `destination`, `departureAt`, `seatsTotal`, `seatsAvailable`, `farePerSeat`, `status` |
-| `bookings`    | Seat reservations               | `rideId`, `riderId`, `seats`, `amount`, `status`, `paymentRef`                                              |
-| `otpSessions` | Short-lived OTP request state   | `phoneHash`, `expiresAt`, `attempts`                                                                        |
-| `auditLogs`   | Admin actions                   | `actorId`, `action`, `target`, `metadata`                                                                   |
+| Collection              | Purpose                        | Key fields                                                                                                                                                              |
+| ----------------------- | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `users`                 | Riders and drivers             | `phone`, `name`, `email`, `gender`, `photoURL`, `role`, `isActive`                                                                                                      |
+| `drivers`               | Driver applications and status | `licenseNumber`, `licenceStoragePath`, `vehicle { make, model, registrationNumber, passengerSeats }`, `status`, `submittedAt`, `reviewedAt`, `reviewedBy`, `reviewNote` |
+| `rides`                 | Offered trips                  | `driverId`, `origin`, `destination`, `departureAt`, `seatsTotal`, `seatsAvailable`, `farePerSeat`, `status`                                                             |
+| `bookings`              | Seat reservations              | `rideId`, `riderId`, `seats`, `amount`, `status`, `paymentRef`                                                                                                          |
+| `otpSessions`           | Short-lived OTP request state  | `phone`, `providerSessionId`, `status` (`pending`/`verified`/`locked`), `attempts`, `maxAttempts`, `expiresAt`, `issuedAt`, `sendCount`, `windowStartedAt`, `lastSentAt` |
+| `phoneIndex`            | Verified phone → uid map       | `uid`, `phone`                                                                                                                                                          |
+| `auditLogs`             | Admin actions                  | `actorId`, `action`, `target`, `metadata`                                                                                                                               |
+| `verificationDocuments` | Private verification records   | `userId`, `type`, `storagePath`, `status`                                                                                                                               |
 
-## Access rules (intent)
+## Access rules (implemented in `firebase/firestore.rules`)
 
-- Deny by default.
-- Users read and write only their own profile fields.
-- Bookings and seat counts are written through Cloud Functions; clients never decrement
-  `seatsAvailable` directly.
-- Admin access is granted through a custom claim (`admin: true`) and enforced in rules and in
-  server code.
+- Deny by default. Collections without a rule, including future ones, are closed.
+- `users`: a user reads their own profile, creates it once with `role: "rider"` and
+  `isActive: true`, and updates only `name`, `email`, `gender`, `photoURL` and `updatedAt`.
+  `phone`, `role`, `isActive` and `createdAt` are fixed after creation; admins can update or
+  delete profiles.
+- `drivers`: the owner reads their own application and creates it with `status: "pending"`, a
+  valid licence number, a licence path under `verificationDocuments/<uid>/` and vehicle details.
+  The owner cannot change status while pending; a rejected applicant may resubmit, which always
+  returns to `pending`. Only admins (or the Admin SDK) can set `approved`, `rejected` or
+  `suspended` and add review notes.
+- `verificationDocuments`: private to the owner and admins. A user submits a `pending` record
+  only for a path under `verificationDocuments/<uid>/`; only admins change a status or delete.
+- `rides`: readable by signed-in users; writes are admin or Admin SDK only, so clients cannot
+  change `seatsAvailable` or the ride status.
+- `bookings`: readable by the booking's rider, the ride's driver and admins; every write goes
+  through the booking transaction in Cloud Functions (Admin SDK), so clients never decrement
+  `seatsAvailable`.
+- `otpSessions`: no client access at all.
+- `auditLogs`: readable by admins; no client can write them, even with the admin claim.
+- Admin access uses the custom claim `admin: true`, checked in rules and by
+  `requireAdmin()` in `apps/admin/src/lib/admin-auth.ts`.
 
-The concrete rules, indexes and schema validation will be written and deployed in the Firebase
-stage.
+Storage rules (`firebase/storage.rules`) keep `verificationDocuments/{userId}/...` private to
+the owner and admins (images or PDF up to 10 MB) and limit `profilePhotos/{userId}/...` to
+images up to 5 MB written by the owner and read by signed-in users.
+
+Composite indexes (`firebase/firestore.indexes.json`): ride discovery by
+`status + origin.city + departureAt`, a driver's rides by `driverId + departureAt`, a rider's
+bookings by `riderId + createdAt`, and a ride's bookings by `rideId + status`.

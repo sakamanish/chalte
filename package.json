@@ -8,7 +8,7 @@
     "packages/*"
   ],
   "engines": {
-    "node": ">=20.19.0"
+    "node": ">=24.12.0"
   },
   "overrides": {
     "react": "19.3.0",
@@ -16,10 +16,14 @@
   },
   "scripts": {
     "build:packages": "npm run build -w @chalte/config -w @chalte/types -w @chalte/validation -w @chalte/services -w @chalte/firebase -w @chalte/ui",
-    "build": "npm run build:packages && npm run build -w @chalte/admin && npm run build:web -w @chalte/app",
+    "build": "npm run build:packages && npm run build -w @chalte/admin && npm run build:web -w @chalte/app && npm run build:functions",
+    "build:functions": "npm --prefix firebase/functions run build",
     "dev:app": "npm run start -w @chalte/app",
     "dev:admin": "npm run dev -w @chalte/admin",
-    "typecheck": "npm run build:packages && npm run typecheck --workspaces --if-present",
+    "emulators": "firebase --config firebase/firebase.json emulators:start --project demo-chalte",
+    "test:rules": "firebase --config firebase/firebase.json emulators:exec --only firestore,storage --project demo-chalte \"node --test firebase/tests/firestore.rules.test.mts firebase/tests/storage.rules.test.mts\"",
+    "typecheck": "npm run build:packages && npm run typecheck --workspaces --if-present && npm run typecheck:functions",
+    "typecheck:functions": "npm --prefix firebase/functions run typecheck",
     "lint": "npm run lint --workspaces --if-present",
     "format": "prettier --write .",
     "format:check": "prettier --check ."

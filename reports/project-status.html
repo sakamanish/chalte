@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Chalte — Project Status Report</title>
+<style>
+  @page {
+    size: A4;
+    margin: 18mm 16mm 20mm 16mm;
+  }
+  :root {
+    --ink: #15171c;
+    --muted: #5b6170;
+    --line: #d9dce3;
+    --soft: #f3f4f7;
+    --accent: #1f4fd8;
+    --accent-soft: #e8edfb;
+    --warn: #8a4b00;
+    --warn-soft: #fff3e0;
+    --ok: #1b6e3c;
+    --ok-soft: #e7f5ec;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: #ffffff;
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-size: 10pt;
+    line-height: 1.5;
+  }
+  .page {
+    max-width: 182mm;
+    margin: 0 auto;
+    padding: 0;
+  }
+  @media screen {
+    body { background: #eef0f4; padding: 24px 0; }
+    .page {
+      background: #ffffff;
+      padding: 18mm 16mm 20mm 16mm;
+      box-shadow: 0 2px 18px rgba(0,0,0,0.08);
+      max-width: 210mm;
+    }
+  }
+  header.cover {
+    border-bottom: 2px solid var(--ink);
+    padding-bottom: 14px;
+    margin-bottom: 18px;
+  }
+  .eyebrow {
+    font-size: 8pt;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--accent);
+    font-weight: 700;
+    margin: 0 0 6px;
+  }
+  h1 {
+    font-size: 22pt;
+    line-height: 1.15;
+    margin: 0 0 6px;
+    letter-spacing: -0.01em;
+  }
+  .subtitle {
+    color: var(--muted);
+    margin: 0;
+    font-size: 10pt;
+  }
+  h2 {
+    font-size: 13.5pt;
+    margin: 22px 0 8px;
+    padding-bottom: 4px;
+    border-bottom: 1px solid var(--line);
+    break-after: avoid;
+  }
+  h3 {
+    font-size: 10.5pt;
+    margin: 14px 0 4px;
+    break-after: avoid;
+  }
+  p { margin: 0 0 8px; }
+  ul, ol { margin: 0 0 8px; padding-left: 18px; }
+  li { margin-bottom: 3px; }
+  code {
+    font-family: "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+    font-size: 8.6pt;
+    background: var(--soft);
+    padding: 0.5px 3.5px;
+    border-radius: 3px;
+  }
+  pre {
+    font-family: "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+    font-size: 8pt;
+    line-height: 1.45;
+    background: var(--soft);
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    padding: 9px 11px;
+    overflow: hidden;
+    white-space: pre;
+    margin: 6px 0 12px;
+    break-inside: avoid;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 6px 0 12px;
+    font-size: 9pt;
+  }
+  th, td {
+    text-align: left;
+    vertical-align: top;
+    padding: 5px 8px;
+    border-bottom: 1px solid var(--line);
+  }
+  th {
+    background: var(--soft);
+    font-size: 8.4pt;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+  }
+  tr { break-inside: avoid; }
+  .summary-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin: 10px 0 4px;
+  }
+  .stat {
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 8px 10px;
+    background: #fff;
+    break-inside: avoid;
+  }
+  .stat .label {
+    font-size: 7.6pt;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    color: var(--muted);
+    margin-bottom: 2px;
+  }
+  .stat .value { font-size: 10pt; font-weight: 700; }
+  .pill {
+    display: inline-block;
+    font-size: 7.6pt;
+    font-weight: 700;
+    padding: 1px 7px;
+    border-radius: 999px;
+    vertical-align: 1px;
+    margin-right: 4px;
+  }
+  .pill.ok { background: var(--ok-soft); color: var(--ok); }
+  .pill.wip { background: var(--accent-soft); color: var(--accent); }
+  .pill.todo { background: var(--warn-soft); color: var(--warn); }
+  .callout {
+    border-left: 3px solid var(--accent);
+    background: var(--accent-soft);
+    padding: 7px 11px;
+    border-radius: 0 4px 4px 0;
+    margin: 8px 0 12px;
+    break-inside: avoid;
+  }
+  .callout.warn {
+    border-left-color: #c26a00;
+    background: var(--warn-soft);
+  }
+  .callout p:last-child { margin-bottom: 0; }
+  .muted { color: var(--muted); }
+  .small { font-size: 8.4pt; }
+  .section-break { break-before: page; }
+  footer {
+    margin-top: 22px;
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 8pt;
+  }
+  a { color: var(--accent); text-decoration: none; }
+  @media print {
+    a { color: inherit; }
+    .page { max-width: none; box-shadow: none; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <header class="cover">
+    <p class="eyebrow">Project status report</p>
+    <h1>Chalte — Shared-Ride Platform</h1>
+    <p class="subtitle">Repository status, implemented features, pending work · 30 December 2026</p>
+  </header>
+
+  <h2>1. Overall picture</h2>
+  <p>Chalte is a shared-ride (intercity carpooling) platform built as an npm-workspaces monorepo: an Expo app for Android, iOS and Web, a Next.js admin dashboard, shared packages, and Firebase Cloud Functions. The foundation, phone OTP sign-in (Firebase + 2Factor.in), registration, profile editing and the driver application are implemented. Ride search, ride publishing, bookings and the admin dashboard screens are not built yet — the related tabs are placeholders.</p>
+  <div class="summary-grid">
+    <div class="stat"><div class="label">Repo state</div><div class="value">Uncommitted work</div></div>
+    <div class="stat"><div class="label">Auth &amp; profile</div><div class="value">Implemented</div></div>
+    <div class="stat"><div class="label">Rides, bookings, admin UI</div><div class="value">Pending</div></div>
+  </div>
+  <p class="muted small">All work so far is uncommitted: <code>git log</code> shows only two “first commit” entries, and <code>git status</code> lists roughly 45 modified or untracked files.</p>
+
+  <h2>2. Project structure</h2>
+<pre>apps/
+  app/                  Expo SDK 58 app (React Native + Web), Expo Router in src/app/
+    src/app/(auth)/     welcome, phone, otp, register
+    src/app/(tabs)/     home, search, publish, activity, profile
+    src/app/            index (session gate), profile-edit, driver-apply, driver-status
+    src/components/     AuthScaffold, BrandMark, Button, GenderSelector, NoticeBanner,
+                        OtpInput, ProfilePhotoField, StatusChip, TabIcon, TabScreen, TextField
+    src/features/       auth (AuthProvider, authService), driver, profile, home, search
+    src/lib/            firebase.ts (client init), pickDocument.ts
+  admin/                Next.js 16 + Tailwind 4 dashboard (landing page only so far)
+    src/lib/            admin-auth.ts (requireAdmin custom-claim guard), firebase-admin init
+packages/
+  config, types, validation (auth/driver/profile Zod schemas), services, firebase, ui
+firebase/
+  firebase.json, .firebaserc (project "chalte"), firestore.rules, storage.rules,
+  firestore.indexes.json, tests/ (Firestore + Storage rules tests)
+  functions/src/        index.ts, otp.ts, otpCore.ts, twofactor.ts
+docs/                   architecture.md, database.md, development-plan.md</pre>
+
+  <h2>3. What is implemented</h2>
+
+  <h3>Foundation</h3>
+  <ul>
+    <li>Shared packages (<code>@chalte/config</code>, <code>types</code>, <code>validation</code>, <code>services</code>, <code>firebase</code>, <code>ui</code>), TypeScript 6, ESLint 9, Prettier, env examples, and monorepo scripts (<code>typecheck</code>, <code>lint</code>, <code>build</code>, <code>test:rules</code>).</li>
+    <li>Firebase client SDK initialisation in the app; server-only Admin SDK initialisation in the admin app; emulator configuration.</li>
+  </ul>
+
+  <h3>Phone authentication</h3>
+  <ul>
+    <li><span class="pill ok">Rules</span><code>firebase/functions/src/otpCore.ts:3-8</code> sets the limits: 6-digit code, 5-minute expiry, 30-second resend cooldown, 5 sends per rolling 60-minute window, 5 verify attempts. The cooldown and per-hour window are enforced in <code>evaluateSendLimit</code> (<code>otpCore.ts:58-87</code>); the window starts at the first send and resets to a fresh hour once the previous hour has passed (<code>otpCore.ts:70-73</code>).</li>
+    <li>Only Indian <code>+91</code> numbers matching <code>^\+91[6-9]\d{9}$</code> are accepted (<code>otpCore.ts:10-14</code>).</li>
+    <li><span class="pill ok">Send</span><code>sendOtp</code> generates the code, sends it through 2Factor’s custom-OTP SMS endpoint (<code>twofactor.ts:45</code>), and stores only a salted SHA-256 hash of the code plus the expiry time (<code>otp.ts:137-153</code>, expiry at line 147). The session document is keyed by <code>sha256(phone)</code> (<code>otpCore.ts:16-18</code>, <code>otp.ts:174-175</code>).</li>
+    <li><span class="pill ok">Verify</span><code>verifyOtp</code> checks the submitted code against the stored hash locally first, then confirms it with 2Factor’s <code>SMS/VERIFY</code> endpoint (<code>otp.ts:179-189</code>, <code>twofactor.ts:107</code>), so wrong codes do not spend a provider call.</li>
+    <li>App side: <code>requestOtp</code> and <code>verifyOtp</code> call these functions (<code>apps/app/src/features/auth/authService.ts:156,174</code>). The root <code>/</code> route is the session gate (loading → profile check → redirect to welcome, register or home).</li>
+  </ul>
+
+  <h3>Profile</h3>
+  <ul>
+    <li>The Profile tab shows name, role, photo, phone, email, gender and driver application status, with Edit profile and Sign out actions (<code>apps/app/src/app/(tabs)/profile.tsx:111-115,183-195</code>).</li>
+    <li>The Edit screen saves name, optional email, gender and profile photo (<code>apps/app/src/app/profile-edit.tsx:72-77</code>); the phone number is not editable there (<code>profile-edit.tsx:97</code>).</li>
+  </ul>
+
+  <h3>Driver application</h3>
+  <ul>
+    <li><code>/driver-apply</code> collects licence number, licence document and vehicle details; <code>/driver-status</code> shows the status and allows resubmitting after rejection (<code>apps/app/src/app/(tabs)/profile.tsx:143-156</code>).</li>
+    <li>Firestore and Storage rules (<code>firebase/firestore.rules</code>, <code>firebase/storage.rules</code>) protect profile, driver applications, verification documents and uploads as described in <code>docs/database.md:29-55</code>.</li>
+  </ul>
+
+  <h3>Home and navigation shells</h3>
+  <ul>
+    <li>Bottom tabs: Home, Search, Publish, Activity, Profile. Home has a validated search form, locally stored recent searches, and a “Publish Your Ride” card gated by driver approval.</li>
+    <li>Search, Publish and Activity tabs do not yet perform their real actions.</li>
+  </ul>
+
+  <h3>Admin app</h3>
+  <ul>
+    <li>Only the foundation landing page plus a server-side <code>requireAdmin</code> guard that checks the <code>admin</code> custom claim (<code>apps/admin/src/lib/admin-auth.ts:25-45</code>). No admin screens yet.</li>
+  </ul>
+
+  <h3>Backend deployment status</h3>
+  <div class="callout">
+    <p><span class="pill ok">Verified earlier</span> Functions <code>sendOtp</code> and <code>verifyOtp</code> are deployed to <code>asia-south1</code> with the <code>TWOFACTOR_API_KEY</code> secret; the Firestore database and rules are deployed for project <code>chalte</code>.</p>
+    <p><span class="pill todo">Open</span> The Storage bucket <code>chalte.firebasestorage.app</code> did not exist at last check, so photo and licence uploads will fail until it is created. A real SMS OTP round trip on a phone has not yet been confirmed.</p>
+  </div>
+  <p class="muted small">This deployment status comes from verification earlier in this chat and was not re-probed on the day of this report.</p>
+
+  <h2 class="section-break">4. What is pending</h2>
+
+  <h3>Product features</h3>
+  <ul>
+    <li><strong>Ride publishing</strong> — form and Cloud Function for drivers to create rides (the Publish tab is a placeholder).</li>
+    <li><strong>Ride search</strong> — querying <code>rides</code> by origin, destination and date (the Search tab is a placeholder).</li>
+    <li><strong>Bookings</strong> — instant-booking Cloud Function transaction that reserves and decrements seats, booking screens, trip history, Activity tab content.</li>
+    <li><strong>Reviews, ride chat, notifications</strong> — not started.</li>
+    <li><strong>Admin dashboard</strong> — login, driver verification queue (approve/reject with note), users/rides/bookings management, audit logs.</li>
+    <li><strong>Payments</strong> — the amount field mentioned in <code>docs/database.md:23</code> is not implemented.</li>
+  </ul>
+
+  <h3>Platform and operations</h3>
+  <ul>
+    <li>Create the Storage bucket, deploy storage rules and test uploads.</li>
+    <li>Test OTP end to end with a real SMS on the phone.</li>
+    <li>Unit tests beyond the security-rules tests, end-to-end tests, and CI.</li>
+    <li>Commit the current work; <code>README.md</code> and <code>docs/development-plan.md</code> still describe states from before Firebase was linked and functions were deployed.</li>
+    <li>App icons/splash and release builds.</li>
+  </ul>
+
+  <h2>5. Checks</h2>
+  <table>
+    <thead>
+      <tr><th>Check</th><th>When</th><th>Result</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><code>npm run typecheck</code></td><td>This report</td><td>Passed (exit 0)</td></tr>
+      <tr><td><code>npm run lint</code></td><td>Earlier in this chat, same code</td><td>Passed</td></tr>
+      <tr><td><code>npm run format:check</code></td><td>Earlier in this chat, same code</td><td>Passed</td></tr>
+      <tr><td><code>npm run build</code></td><td>Earlier in this chat, same code</td><td>Passed</td></tr>
+      <tr><td><code>npm run test:rules</code> (with <code>XDG_CONFIG_HOME</code> set to a temp folder)</td><td>Earlier in this chat, same code</td><td>31/31 passed</td></tr>
+    </tbody>
+  </table>
+  <p class="small"><span class="pill todo">Not verified</span>Live deployment of functions and rules on the day of this report; a real SMS sign-in; a Storage upload (bucket not created). Plain <code>npm run test:rules</code> fails inside this chat’s sandbox because the Firebase CLI writes a config file outside the project — that is an environment limit, not a code failure.</p>
+
+  <h2>6. Recommended next steps</h2>
+  <ol>
+    <li>Commit the current work and refresh <code>README.md</code> / <code>docs/development-plan.md</code>.</li>
+    <li>Create the Cloud Storage bucket and deploy <code>storage.rules</code>; confirm profile photo and licence uploads on a device.</li>
+    <li>Run a real OTP sign-in round trip.</li>
+    <li>Build ride publishing and the booking transaction, then ride search and the Activity tab.</li>
+    <li>Build the admin dashboard (login, driver verification queue) so driver applications can actually be approved.</li>
+  </ol>
+
+  <footer>Generated from the repository working tree on 30 December 2026. Source files and line numbers refer to the uncommitted working tree.</footer>
+
+</div>
+</body>
+</html>

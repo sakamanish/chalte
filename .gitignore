@@ -29,6 +29,7 @@ next-env.d.ts
 !.env.*.example
 
 # Firebase credentials and service accounts
+firebase/functions/lib/
 *serviceAccount*.json
 service-account*.json
 google-services.json

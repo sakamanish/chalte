@@ -17,21 +17,23 @@ Chalte is a shared-ride platform built as one npm-workspaces monorepo:
 | `@chalte/types`      | `packages/types`      | Shared domain types (no runtime dependencies)                  |
 | `@chalte/validation` | `packages/validation` | Zod schemas shared by app, admin and functions                 |
 | `@chalte/services`   | `packages/services`   | Platform-neutral business logic                                |
-| `@chalte/firebase`   | `packages/firebase`   | Firebase client configuration helpers                          |
+| `@chalte/firebase`   | `packages/firebase`   | Firebase client config validation and client SDK singletons    |
 | `@chalte/ui`         | `packages/ui`         | React Native UI components for `apps/app` only                 |
 
 ## Dependency rules
 
-- Shared packages are built to `dist/` with `tsc` and expose a single `"."` export with
-  `types` and `default` entries. Run `npm run build:packages` before typechecking or building
-  an app.
+- Shared packages are built to `dist/` with `tsc` and expose a `"."` export with `types` and
+  `default` entries. `@chalte/firebase` also exposes `"./client"` for the client SDK
+  initializers. Run `npm run build:packages` before typechecking or building an app.
 - `@chalte/types`, `@chalte/validation` and `@chalte/services` must stay platform-neutral: no
   React, React Native, DOM or Node-only imports, so app, admin and Cloud Functions can all use
   them.
 - `@chalte/ui` is React Native-first and is imported only by `apps/app`. The admin dashboard
   uses Tailwind CSS directly instead.
-- `@chalte/firebase` starts as configuration types and helpers with no credentials. Client and
-  Admin SDK wiring is added in the Firebase stage.
+- `@chalte/firebase` keeps its main entry free of SDK imports (config validation only, used by
+  admin and app) and puts the client SDK singletons behind `@chalte/firebase/client`, so the
+  admin server never bundles the client SDK. Admin SDK code lives in server-only modules in
+  `apps/admin/src/lib/`.
 
 ```mermaid
 graph TD
@@ -68,4 +70,27 @@ graph TD
   workspace packages.
 - Web output is static (`expo export --platform web`), which can be hosted on any static host.
 - `apps/admin` uses the Next.js App Router with server components by default. Firebase Admin
-  SDK calls will stay in server-only code in the Firebase stage.
+  SDK calls stay in server-only code (`apps/admin/src/lib/firebase-admin.ts`, guarded by
+  `server-only` and validated by `apps/admin/src/env.server.ts`).
+
+## Firebase backend
+
+- `firebase/` holds `firebase.json` (Firestore, Storage, Functions, emulators), `.firebaserc`
+  (empty until a real project is linked), `firestore.rules`, `storage.rules`,
+  `firestore.indexes.json` and the separate Cloud Functions package in `firebase/functions/`
+  (not a root workspace; install it with `npm install --prefix firebase/functions`).
+- Cloud Functions use `firebase-admin` and `firebase-functions` v2. `src/index.ts` initializes
+  the Admin SDK and sets the global region from `FUNCTIONS_REGION` (default `asia-south1`).
+- `apps/app/src/lib/firebase.ts` builds the client config from `EXPO_PUBLIC_FIREBASE_*` and
+  initializes `@chalte/firebase/client` lazily. Native builds persist Auth in AsyncStorage
+  (`firebase-auth.native.ts`); web uses the browser default (`firebase-auth.ts`).
+- Auth flow in `apps/app`: `src/features/auth/authService.ts` calls `sendOtp` / `verifyOtp`
+  callables, exchanges the returned `customToken` with `signInWithCustomToken`, reads the
+  profile from `users/{uid}` and signs out locally. `AuthProvider` subscribes to
+  `onAuthStateChanged`, so sessions persist across restarts. Both callables are still missing
+  from `firebase/functions`; the UI reports that explicitly instead of faking success.
+- `apps/admin` uses the Admin SDK server-side only: `src/env.server.ts` validates
+  `FIREBASE_*` variables with Zod (service account, or `FIREBASE_USE_EMULATORS=true` for local
+  emulators) and `src/lib/admin-auth.ts` enforces the `admin: true` custom claim.
+- Emulators: auth 9099, functions 5001, firestore 8080, storage 9199, UI 4000. Project id
+  `demo-chalte` is used for local emulator runs; no Firebase project ID is stored in the repo.

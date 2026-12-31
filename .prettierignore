@@ -1,6 +1,7 @@
 node_modules
 dist
 build
+firebase/functions/lib
 .next
 .expo
 coverage

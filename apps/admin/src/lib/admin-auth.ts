@@ -31,7 +31,10 @@ export async function requireAdmin(idToken: string | null | undefined): Promise<
   try {
     token = await getAdminAuth().verifyIdToken(idToken, true);
   } catch {
-    throw new AdminAuthorizationError("unauthenticated", "The admin session is invalid or expired.");
+    throw new AdminAuthorizationError(
+      "unauthenticated",
+      "The admin session is invalid or expired.",
+    );
   }
 
   if (token.admin !== true) {

@@ -5,3 +5,5 @@ const FUNCTIONS_REGION = process.env.FUNCTIONS_REGION ?? "asia-south1";
 
 initializeApp();
 setGlobalOptions({ region: FUNCTIONS_REGION, maxInstances: 10 });
+
+export { sendOtp, verifyOtp } from "./otp.js";
