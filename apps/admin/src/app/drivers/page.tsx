@@ -1,0 +1,20 @@
+import { Suspense } from "react";
+
+import { DriversOverview } from "@/components/DriversOverview";
+import { ListSkeleton } from "@/components/Skeletons";
+
+export const metadata = {
+  title: "Member verification · Chalte Admin",
+};
+
+export default function DriversPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ status?: string | string[] }>;
+}) {
+  return (
+    <Suspense fallback={<ListSkeleton />}>
+      <DriversOverview searchParams={searchParams} />
+    </Suspense>
+  );
+}

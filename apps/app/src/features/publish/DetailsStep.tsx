@@ -6,13 +6,48 @@ import { buildTravelDateOptions } from "@/features/search/searchDates";
 import { colors, radii, spacing } from "@/theme";
 
 import {
+  RIDE_CONTRIBUTION_RATE_PER_KM,
   RIDE_MAX_CONTRIBUTION,
   RIDE_MAX_NOTES,
   RIDE_MAX_SEATS,
   RIDE_MIN_SEATS,
+  formatDistanceKm,
+  formatRupees,
   parseWholeNumber,
   type PublishErrors,
 } from "../rides/rideCore";
+import { TimeSelector } from "./TimeSelector";
+
+export type RouteDistanceState =
+  | { status: "idle" }
+  | { status: "loading" }
+  | { status: "ready"; km: number }
+  | { status: "unavailable"; message: string };
+
+function DistanceCard({ distance }: { distance: RouteDistanceState }) {
+  if (distance.status === "idle") return null;
+  if (distance.status === "ready") {
+    return (
+      <View style={styles.distanceCard} testID="publish-distance">
+        <Text style={styles.distanceValue}>Route distance · {formatDistanceKm(distance.km)}</Text>
+        <Text style={styles.distanceCaption}>Road distance between your two places.</Text>
+      </View>
+    );
+  }
+  if (distance.status === "loading") {
+    return (
+      <View style={styles.distanceCard} testID="publish-distance-loading">
+        <Text style={styles.distanceValue}>Calculating route distance…</Text>
+      </View>
+    );
+  }
+  return (
+    <View style={styles.distanceCard} testID="publish-distance-unavailable">
+      <Text style={styles.distanceValue}>Route distance unavailable</Text>
+      <Text style={styles.distanceCaption}>{distance.message}</Text>
+    </View>
+  );
+}
 
 interface DetailsStepProps {
   date: string;
@@ -21,6 +56,10 @@ interface DetailsStepProps {
   contributionText: string;
   notes: string;
   errors: PublishErrors;
+  distance: RouteDistanceState;
+  suggested: number | null;
+  contributionEdited: boolean;
+  onUseSuggested: () => void;
   onChange: (patch: {
     date?: string;
     time?: string;
@@ -39,6 +78,10 @@ export function DetailsStep({
   contributionText,
   notes,
   errors,
+  distance,
+  suggested,
+  contributionEdited,
+  onUseSuggested,
   onChange,
 }: DetailsStepProps) {
   const [dateOptions] = useState(() => buildTravelDateOptions(DATE_OPTION_COUNT));
@@ -90,18 +133,9 @@ export function DetailsStep({
         ) : null}
       </View>
 
-      <TextField
-        label="Departure time"
-        placeholder="HH:MM, e.g. 08:30"
-        value={time}
-        onChangeText={(text) => onChange({ time: text })}
-        keyboardType="numbers-and-punctuation"
-        autoCorrect={false}
-        maxLength={5}
-        hint="24-hour clock, local time."
-        error={errors.time ?? null}
-        testID="publish-departure-time"
-      />
+      <TimeSelector value={time} error={errors.time ?? null} onChange={(next) => onChange({ time: next })} />
+
+      <DistanceCard distance={distance} />
 
       <View style={styles.fieldGroup}>
         <Text style={styles.groupLabel}>Seats you can offer</Text>
@@ -149,16 +183,30 @@ export function DetailsStep({
       </View>
 
       <TextField
-        label="Contribution per seat"
-        placeholder="e.g. 450"
+        label="Contribution per seat (₹)"
+        placeholder={suggested !== null ? String(suggested) : "e.g. 450"}
         value={contributionText}
         onChangeText={(text) => onChange({ contributionText: text })}
         keyboardType="number-pad"
         prefix={<Text style={styles.prefix}>₹</Text>}
-        hint={`Whole rupees, from 0 to ${RIDE_MAX_CONTRIBUTION}. Split the travel cost, not a fare.`}
+        hint={
+          suggested !== null && distance.status === "ready"
+            ? `Suggested ${formatRupees(suggested)} for ${formatDistanceKm(distance.km)} at ${formatRupees(RIDE_CONTRIBUTION_RATE_PER_KM)}/km per seat. You can change this amount.`
+            : `Whole rupees, from 0 to ${RIDE_MAX_CONTRIBUTION}. Split the travel cost, not a fare.`
+        }
         error={errors.contribution ?? null}
         testID="publish-contribution"
       />
+      {suggested !== null && contributionEdited && parseWholeNumber(contributionText) !== suggested ? (
+        <Pressable
+          accessibilityRole="button"
+          onPress={onUseSuggested}
+          style={({ pressed }) => [styles.suggestedButton, pressed && styles.pressed]}
+          testID="publish-use-suggested"
+        >
+          <Text style={styles.suggestedButtonText}>Use suggested {formatRupees(suggested)}</Text>
+        </Pressable>
+      ) : null}
 
       <TextField
         label="Note for co-travellers (optional)"
@@ -262,6 +310,38 @@ const styles = StyleSheet.create({
   },
   prefix: {
     fontSize: 16,
+    fontWeight: "700",
+    color: colors.inkSoft,
+  },
+  distanceCard: {
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceMuted,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.md,
+    gap: 2,
+  },
+  distanceValue: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: colors.ink,
+  },
+  distanceCaption: {
+    fontSize: 12,
+    color: colors.muted,
+  },
+  suggestedButton: {
+    alignSelf: "flex-start",
+    paddingVertical: spacing.xs,
+    paddingHorizontal: spacing.md,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surfaceMuted,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+  },
+  suggestedButtonText: {
+    fontSize: 13,
     fontWeight: "700",
     color: colors.inkSoft,
   },

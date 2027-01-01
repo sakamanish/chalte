@@ -11,6 +11,7 @@ import { StatusChip } from "@/components/StatusChip";
 import { TabIcon } from "@/components/TabIcon";
 import { TabScreen } from "@/components/TabScreen";
 import { useAuth } from "@/features/auth/AuthProvider";
+import { IncomingRequestsPanel } from "@/features/bookings/IncomingRequestsPanel";
 import {
   fetchDriverApplication,
   type DriverApplication,
@@ -156,6 +157,8 @@ export default function PublishRoute() {
               }
             />
           ) : null}
+
+          {isApproved && user ? <IncomingRequestsPanel uid={user.uid} /> : null}
 
           {!isApproved ? (
             <>

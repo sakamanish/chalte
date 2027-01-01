@@ -40,28 +40,32 @@ export function encodePlaceParam(place: PlaceLocation): string {
   });
 }
 
+/** Validates an untrusted value as a chosen place; returns null when malformed. */
+export function sanitizePlace(value: unknown): PlaceLocation | null {
+  if (!value || typeof value !== "object") return null;
+  const { id, name, address, latitude, longitude } = value as Record<string, unknown>;
+  if (
+    typeof id !== "string" ||
+    typeof name !== "string" ||
+    typeof address !== "string" ||
+    typeof latitude !== "number" ||
+    typeof longitude !== "number" ||
+    !Number.isFinite(latitude) ||
+    !Number.isFinite(longitude) ||
+    Math.abs(latitude) > 90 ||
+    Math.abs(longitude) > 180
+  ) {
+    return null;
+  }
+  return { id, name, address, latitude, longitude, source: "search" };
+}
+
 /** Reads a place back from a route query param, ignoring malformed values. */
 export function decodePlaceParam(raw: string | string[] | undefined): PlaceLocation | null {
   const value = Array.isArray(raw) ? raw[0] : raw;
   if (!value) return null;
   try {
-    const parsed: unknown = JSON.parse(value);
-    if (!parsed || typeof parsed !== "object") return null;
-    const { id, name, address, latitude, longitude } = parsed as Record<string, unknown>;
-    if (
-      typeof id !== "string" ||
-      typeof name !== "string" ||
-      typeof address !== "string" ||
-      typeof latitude !== "number" ||
-      typeof longitude !== "number" ||
-      !Number.isFinite(latitude) ||
-      !Number.isFinite(longitude) ||
-      Math.abs(latitude) > 90 ||
-      Math.abs(longitude) > 180
-    ) {
-      return null;
-    }
-    return { id, name, address, latitude, longitude, source: "search" };
+    return sanitizePlace(JSON.parse(value));
   } catch {
     return null;
   }

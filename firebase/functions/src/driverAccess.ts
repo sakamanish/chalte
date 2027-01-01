@@ -14,6 +14,13 @@ export function assertApprovedDriverStatus(status: unknown): void {
 }
 
 export async function assertApprovedDriver(uid: string): Promise<void> {
-  const snapshot = await getFirestore().collection("drivers").doc(uid).get();
+  const db = getFirestore();
+  const [snapshot, userSnapshot] = await Promise.all([
+    db.collection("drivers").doc(uid).get(),
+    db.collection("users").doc(uid).get(),
+  ]);
   assertApprovedDriverStatus(snapshot.data()?.status);
+  if (userSnapshot.data()?.isActive === false) {
+    throw new HttpsError("permission-denied", "Your account is suspended. Contact Chalte support.");
+  }
 }

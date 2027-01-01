@@ -12,6 +12,8 @@ import { formatCoordinates } from "./publishFormat";
 interface RouteStepProps {
   origin: PlaceLocation | null;
   destination: PlaceLocation | null;
+  /** Road distance label once both places are chosen, while it loads, or null. */
+  distanceLabel: string | null;
   errors: { origin?: string; destination?: string };
   onOriginChange: (place: PlaceLocation | null) => void;
   onDestinationChange: (place: PlaceLocation | null) => void;
@@ -20,6 +22,7 @@ interface RouteStepProps {
 export function RouteStep({
   origin,
   destination,
+  distanceLabel,
   errors,
   onOriginChange,
   onDestinationChange,
@@ -142,6 +145,12 @@ export function RouteStep({
           {formatCoordinates(destination)}
         </Text>
       ) : null}
+
+      {distanceLabel ? (
+        <View style={styles.distancePill} testID="publish-route-distance">
+          <Text style={styles.distanceText}>Route distance · {distanceLabel}</Text>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -180,5 +189,19 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "700",
     color: colors.inkSoft,
+  },
+  distancePill: {
+    alignSelf: "flex-start",
+    paddingVertical: spacing.xs,
+    paddingHorizontal: spacing.md,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surfaceMuted,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  distanceText: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: colors.ink,
   },
 });

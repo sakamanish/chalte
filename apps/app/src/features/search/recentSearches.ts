@@ -1,10 +1,17 @@
+import type { PlaceLocation } from "@chalte/types";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+
+import { sanitizePlace } from "@/features/location/selectionCore";
 
 export interface RecentSearch {
   from: string;
   to: string;
   date: string;
   seats: number;
+  /** Chosen origin place with coordinates, when the member picked a suggestion. */
+  origin?: PlaceLocation;
+  /** Chosen destination place with coordinates, when the member picked a suggestion. */
+  destination?: PlaceLocation;
 }
 
 export const MAX_RECENT_SEARCHES = 5;
@@ -29,7 +36,16 @@ function sanitize(value: unknown): RecentSearch | null {
   ) {
     return null;
   }
-  return { from: item.from, to: item.to, date: item.date, seats: Math.round(item.seats) };
+  const origin = sanitizePlace(item.origin);
+  const destination = sanitizePlace(item.destination);
+  return {
+    from: item.from,
+    to: item.to,
+    date: item.date,
+    seats: Math.round(item.seats),
+    ...(origin ? { origin } : {}),
+    ...(destination ? { destination } : {}),
+  };
 }
 
 export async function loadRecentSearches(uid: string): Promise<RecentSearch[]> {
@@ -55,7 +71,16 @@ export async function loadRecentSearches(uid: string): Promise<RecentSearch[]> {
 export async function saveRecentSearch(uid: string, search: RecentSearch): Promise<RecentSearch[]> {
   const current = await loadRecentSearches(uid);
   const signature = (item: RecentSearch) =>
-    [item.from.toLowerCase(), item.to.toLowerCase(), item.date, item.seats].join("|");
+    [
+      item.from.toLowerCase(),
+      item.to.toLowerCase(),
+      item.date,
+      item.seats,
+      item.origin ? `${item.origin.latitude.toFixed(3)},${item.origin.longitude.toFixed(3)}` : "",
+      item.destination
+        ? `${item.destination.latitude.toFixed(3)},${item.destination.longitude.toFixed(3)}`
+        : "",
+    ].join("|");
   const next = [search, ...current.filter((item) => signature(item) !== signature(search))].slice(
     0,
     MAX_RECENT_SEARCHES,

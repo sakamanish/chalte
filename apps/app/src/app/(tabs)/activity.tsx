@@ -1,72 +1,96 @@
-import { useRouter } from "expo-router";
-
-import { ROUTES } from "@/lib/routes";
-import { StyleSheet, Text, View } from "react-native";
+import { useState } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { AuthHeading } from "@/components/AuthScaffold";
-import { Button } from "@/components/Button";
 import { TabScreen } from "@/components/TabScreen";
-import { TabIcon } from "@/components/TabIcon";
-import { colors, radii, spacing, typography } from "@/theme";
+import { useAuth } from "@/features/auth/AuthProvider";
+import { HostRidesPanel } from "@/features/bookings/HostRidesPanel";
+import { JoinedRidesPanel } from "@/features/bookings/MyRequestsPanel";
+import { colors, radii, spacing } from "@/theme";
+
+type ActivityTab = "published" | "joined";
+
+const TABS: { key: ActivityTab; label: string }[] = [
+  { key: "published", label: "Published by Me" },
+  { key: "joined", label: "Joined Rides" },
+];
 
 export default function ActivityRoute() {
-  const router = useRouter();
+  const { user } = useAuth();
+  const [tab, setTab] = useState<ActivityTab>("published");
 
   return (
     <TabScreen testID="activity-screen">
       <AuthHeading
-        eyebrow="Your trips"
-        title="Activity"
-        subtitle="Bookings, ride requests and trip updates will live here."
+        eyebrow="Your rides"
+        title="My Rides"
+        subtitle="Manage the rides you host and follow the rides you asked to join."
       />
 
-      <View style={styles.card} testID="activity-empty">
-        <View style={styles.iconBadge}>
-          <TabIcon name="activity" color={colors.primaryText} size={22} />
-        </View>
-        <Text style={styles.title}>No activity yet</Text>
-        <Text style={styles.body}>
-          When you book a seat, publish a ride or receive a trip update, it will show up here so you
-          can keep track of every journey.
-        </Text>
-        <Button
-          label="Find a ride"
-          variant="secondary"
-          onPress={() => router.navigate(ROUTES.root)}
-          testID="activity-find-ride-button"
-        />
+      <View style={styles.tabs} accessibilityRole="tablist">
+        {TABS.map((entry) => {
+          const selected = tab === entry.key;
+          return (
+            <Pressable
+              key={entry.key}
+              accessibilityRole="tab"
+              accessibilityState={{ selected }}
+              onPress={() => setTab(entry.key)}
+              style={[styles.tab, selected && styles.tabSelected]}
+              testID={`my-rides-tab-${entry.key}`}
+            >
+              <Text style={[styles.tabText, selected && styles.tabTextSelected]}>
+                {entry.label}
+              </Text>
+            </Pressable>
+          );
+        })}
       </View>
+
+      {user ? (
+        tab === "published" ? (
+          <HostRidesPanel uid={user.uid} />
+        ) : (
+          <JoinedRidesPanel uid={user.uid} />
+        )
+      ) : (
+        <View style={styles.placeholder} testID="activity-signed-out" />
+      )}
     </TabScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: radii.xl,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: spacing.xl,
-    alignItems: "center",
-    gap: spacing.md,
+  tabs: {
+    flexDirection: "row",
+    backgroundColor: colors.surfaceMuted,
+    borderRadius: radii.pill,
+    padding: 4,
+    gap: 4,
+    marginBottom: spacing.lg,
   },
-  iconBadge: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    backgroundColor: colors.primarySoft,
+  tab: {
+    flex: 1,
+    borderRadius: radii.pill,
+    paddingVertical: 10,
+    paddingHorizontal: spacing.sm,
     alignItems: "center",
     justifyContent: "center",
   },
-  title: {
-    fontSize: 18,
+  tabSelected: {
+    backgroundColor: colors.ink,
+  },
+  tabText: {
+    fontSize: 14,
     fontWeight: "800",
-    color: colors.ink,
+    color: colors.inkSoft,
     textAlign: "center",
   },
-  body: {
-    ...typography.caption,
-    textAlign: "center",
-    maxWidth: 360,
+  tabTextSelected: {
+    color: colors.surface,
+  },
+  placeholder: {
+    minHeight: 1,
+    backgroundColor: colors.background,
   },
 });

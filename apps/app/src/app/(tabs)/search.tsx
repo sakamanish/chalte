@@ -9,11 +9,12 @@ import { NoticeBanner } from "@/components/NoticeBanner";
 import { TabScreen } from "@/components/TabScreen";
 import { TabIcon } from "@/components/TabIcon";
 import { useAuth } from "@/features/auth/AuthProvider";
+import { decodePlaceParam } from "@/features/location/selectionCore";
 import { RideResultCard } from "@/features/rides/RideResultCard";
 import { isValidIsoDate } from "@/features/rides/rideCore";
 import { searchRides } from "@/features/rides/rideService";
 import { describeTravelDate } from "@/features/search/searchDates";
-import { ROUTES } from "@/lib/routes";
+import { ROUTES, rideDetailsRoute } from "@/lib/routes";
 import { colors, radii, spacing, typography } from "@/theme";
 
 function firstParam(value: string | string[] | undefined): string | null {
@@ -37,11 +38,15 @@ export default function SearchRoute() {
     to?: string | string[];
     date?: string | string[];
     seats?: string | string[];
+    origin?: string | string[];
+    destination?: string | string[];
   }>();
 
   const from = firstParam(params.from)?.trim() ?? "";
   const to = firstParam(params.to)?.trim() ?? "";
   const date = firstParam(params.date) ?? "";
+  const originParam = firstParam(params.origin);
+  const destinationParam = firstParam(params.destination);
   const seatsValue = Number(firstParam(params.seats));
   const seats = Number.isFinite(seatsValue) && seatsValue > 0 ? Math.round(seatsValue) : null;
   const hasSearch = Boolean(from && to && isValidIsoDate(date));
@@ -56,7 +61,14 @@ export default function SearchRoute() {
         return;
       }
       setState({ status: "loading" });
-      const result = await searchRides({ from, to, date, seats: seats ?? 1 });
+      const result = await searchRides({
+        from,
+        to,
+        date,
+        seats: seats ?? 1,
+        origin: decodePlaceParam(originParam ?? undefined),
+        destination: decodePlaceParam(destinationParam ?? undefined),
+      });
       if (!active) return;
       if (result.ok) {
         setState({ status: "loaded", rides: result.data });
@@ -67,7 +79,7 @@ export default function SearchRoute() {
     return () => {
       active = false;
     };
-  }, [hasSearch, from, to, date, seats, attempt]);
+  }, [hasSearch, from, to, date, seats, originParam, destinationParam, attempt]);
 
   const retry = () => setAttempt((value) => value + 1);
 
@@ -136,7 +148,9 @@ export default function SearchRoute() {
             <Text style={styles.emptyTitle}>No rides match yet</Text>
             <Text style={styles.emptyBody}>
               No one has published a ride from {from} to {to} on {describeTravelDate(date)} yet.
-              Try another date, or publish a ride yourself if you are travelling this route.
+              We look for rides starting within 30 km of your origin and ending within 20 km of your
+              destination. Try another date, or publish a ride yourself if you are travelling this
+              route.
             </Text>
           </View>
           <Button
@@ -152,7 +166,12 @@ export default function SearchRoute() {
             {state.rides.length} {state.rides.length === 1 ? "ride" : "rides"} found
           </Text>
           {state.rides.map((ride) => (
-            <RideResultCard key={ride.id} ride={ride} isOwnRide={ride.driverId === user?.uid} />
+            <RideResultCard
+              key={ride.id}
+              ride={ride}
+              isOwnRide={ride.driverId === user?.uid}
+              onPress={() => router.push(rideDetailsRoute(ride.id))}
+            />
           ))}
           <Button
             label="Publish a ride"

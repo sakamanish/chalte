@@ -13,6 +13,7 @@ import { useAuth } from "@/features/auth/AuthProvider";
 import type { AuthFailure } from "@/features/auth/authService";
 import { fetchDriverApplication, type DriverApplication } from "@/features/driver/driverService";
 import { ROUTES } from "@/lib/routes";
+import { TrustSafetySection } from "@/features/trust/TrustSafetySection";
 import { isVerifiedMember } from "@/lib/verification";
 import { colors, radii, spacing, typography } from "@/theme";
 
@@ -171,6 +172,8 @@ export default function ProfileScreen() {
           </View>
         )}
       </View>
+
+      {user ? <TrustSafetySection uid={user.uid} /> : null}
 
       {signOutFailure ? (
         <NoticeBanner

@@ -15,3 +15,12 @@ export const ROUTES = {
   activity: "/activity",
   map: "/map",
 } as const;
+
+export function rideDetailsRoute(rideId: string): `/ride/${string}` {
+  return `/ride/${encodeURIComponent(rideId)}`;
+}
+
+export function memberProfileRoute(memberId: string, rideId?: string): `/member/${string}` {
+  const base = `/member/${encodeURIComponent(memberId)}`;
+  return (rideId ? `${base}?rideId=${encodeURIComponent(rideId)}` : base) as `/member/${string}`;
+}

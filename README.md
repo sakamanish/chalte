@@ -42,6 +42,36 @@ Run the admin dashboard (http://localhost:3000):
 npm run dev:admin
 ```
 
+### Admin dashboard (`apps/admin`)
+
+Every route requires a signed-in Firebase Auth user with the custom claim `admin: true`
+(`src/lib/admin-auth.ts` on the server). Grant the claim once with the Admin SDK script:
+
+```bash
+cd apps/admin && node scripts/grant-admin.mjs <firebase-uid> <admin-email>
+```
+
+Then sign in at `/login` with that account. The dashboard has:
+
+| Route | Purpose |
+|---|---|
+| `/` | Operations overview: member, driver verification, ride, join-request and report counts, plus the latest admin actions |
+| `/drivers`, `/drivers/[driverId]` | Driver licence verification queue and review (unchanged workflow) |
+| `/members`, `/members/[memberId]` | Member search (name prefix, phone, member ID) and detail: account, ratings, rides, join requests, reports, audit history, suspend / reactivate |
+| `/rides`, `/rides/[rideId]` | Ride list with status filter and search (ride ID, host, origin/destination city) and detail with join requests, reviews and admin cancel |
+| `/join-requests` | Join requests with status filter and search by ride or member; cancel a pending request |
+| `/reports`, `/reports/[reportId]` | Private member reports; status workflow `open → under_review → resolved / dismissed` with an internal note |
+| `/audit-logs` | Read-only log of every admin action (`auditLogs`), filterable by area |
+
+Moderation actions run in Firestore transactions with the same rules as the app
+(`apps/admin/src/lib/moderation.ts`): cancelling a ride only from `published` or `in_progress`
+and cancels its pending requests; only pending join requests can be cancelled; a member is
+suspended by setting `users.isActive = false`, which blocks ride publishing (Firestore rules)
+and new join requests (`createJoinRequest` Cloud Function). Each action writes an `auditLogs`
+entry with the admin, target and reason. Deploy rules and indexes with
+`firebase deploy --only firestore:rules,firestore:indexes` and functions with
+`firebase deploy --only functions`; the admin app deploys as the Next.js app.
+
 Run the Expo app. For web only, start Metro and press `w`:
 
 ```bash
@@ -113,10 +143,12 @@ Routes live under `apps/app/src/app/`:
 | `/otp`           | 6-digit code entry, resend countdown, missing-backend notice, verified success state                                |
 | `/register`      | New-user basic profile: full name (required), optional email, gender and profile photo                              |
 | `/home`          | Home tab: branding, greeting, ride search form, Publish Your Ride card, upcoming rides and recent searches          |
-| `/search`        | Search tab placeholder: shows the last search details; actual ride search arrives in a later milestone              |
-| `/publish`       | Publish tab: requires an approved driver application, shows the current status and links to apply or review it      |
-| `/activity`      | Activity tab placeholder: bookings, ride requests and trip updates arrive in later milestones                       |
-| `/profile`       | Profile tab: profile details, driver application status or "Become a driver", edit entry and logout                 |
+| `/search`        | Search tab: published rides on the chosen day matching the origin/destination by coordinates (30 km / 20 km), with availability, seats and contribution |
+| `/publish`       | Publish tab: publish a ride (4-step flow) as an approved host, plus the host's incoming ride requests with Accept/Reject; otherwise driver application status |
+| `/activity`      | My Rides tab: "Published by Me" lists the host's rides by status (Upcoming, In progress, Completed, Cancelled) with seats occupied/available, accepted members, pending requests with Accept/Reject, Start ride, Mark completed and Cancel ride (with inline confirmation); "Joined Rides" lists the member's requests grouped by ride lifecycle and request status, with Cancel for pending and a link to the ride |
+| `/ride/[id]`     | Ride details: route and addresses, departure, host, vehicle, seats and contribution; seat picker with total contribution and Request to Join; request status and Cancel for pending; on completed rides, ride reviews plus rating/review forms for participants and a View host profile link |
+| `/profile`       | Profile tab: profile details, Trust & safety section (own rating summary, recent reviews, blocked members with unblock), driver application status or "Become a driver", edit entry and logout |
+| `/member/[id]`   | Member profile: name, verified badge, rating average and count, recent written reviews, Block/Unblock and Report member (optional `?rideId=` links the report to a shared ride) |
 | `/profile-edit`  | Edit name, email, gender and photo; verified phone and role stay fixed                                              |
 | `/driver-apply`  | Driver application: licence number, licence upload, vehicle and passenger seats                                     |
 | `/driver-status` | Read-only driver application status, reviewer note and resubmit entry when rejected                                 |
@@ -125,9 +157,8 @@ Routes live under `apps/app/src/app/`:
 Signed-in screens sit in a bottom tab bar (`Home`, `Search`, `Publish`, `Activity`, `Profile`)
 inside the `(tabs)` route group. Visiting any tab without a session redirects to `/welcome`, and a
 session without a profile redirects to `/register`. Recent searches are stored on the device per
-user (AsyncStorage) and are never sent to the server. Ride search and ride publishing are not
-implemented yet: the Home form validates the route, saves it to recent searches and opens the
-Search placeholder, and the Publish tab explains driver approval instead of publishing anything.
+user (AsyncStorage) and are never sent to the server. The Home form searches places as you type,
+saves each search to recent searches and opens `/search`; hosts publish from the Publish tab.
 
 Phone verification calls the `sendOtp` and `verifyOtp` Cloud Functions in `firebase/functions`
 (see `firebase/README.md` for the `TWOFACTOR_API_KEY` secret). Until they are deployed and

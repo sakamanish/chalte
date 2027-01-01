@@ -89,6 +89,50 @@ leave it unset in production so requests go to `https://2factor.in`.
 `functions/src/twofactor.ts`; `TWOFACTOR_OTP_TEMPLATE` is not used. SMS OTP credits must be
 available on the account (`GET /API/V1/{key}/BAL/SMS`).
 
+Join-request callables (no secrets; pure rules in `src/joinRequestsCore.ts`):
+
+- `createJoinRequest({ rideId, seatsRequested })` — the signed-in member requests seats on another
+  member's published, not-yet-departed ride with enough `seatsAvailable` (1–6 seats per request).
+  The request document id is `<rideId>__<riderId>` and the check runs inside a transaction, so a
+  member holds at most one active request per ride; the contribution is snapshotted as
+  `seatsRequested × expensePerSeat`.
+- `cancelJoinRequest({ rideId })` — the requesting member cancels their own `pending` request.
+- `respondToJoinRequest({ rideId, riderId, action: "accept" | "reject" })` — host only. Accept
+  re-checks the ride is still open and has enough seats, marks the request `accepted` and reduces
+  the ride's `seatsAvailable` in the same transaction; reject marks it `rejected`.
+
+Ride lifecycle callable (no secrets; pure rules in `src/rideLifecycleCore.ts`):
+
+- `updateRideStatus({ rideId, action: "start" | "complete" | "cancel" })` — the ride host only.
+  `start`: published → in_progress; `complete`: in_progress → completed; `cancel`: published or
+  in_progress → cancelled, which also marks every pending join request on that ride cancelled in
+  the same transaction (accepted requests stay accepted). Invalid or repeated transitions fail
+  with `failed-precondition`. Requires the `joinRequests` `rideId + status` index.
+
+Trust & reputation callables (no secrets; pure rules in `src/trustCore.ts`):
+
+- `submitMemberRating({ rideId, targetId, rating, review? })` — rates another participant of a
+  `completed` ride (1–5 stars, optional review ≤ 300). No self-rating; one rating per
+  (ride, rater, target); updates `ratingSummaries/<targetId>` in the same transaction.
+- `submitRideReview({ rideId, rating, comment? })` — reviews a `completed` ride (1–5 stars,
+  optional comment ≤ 500); one review per member per ride, participants only.
+- `reportMember({ reportedId, category, description?, rideId? })` — files a private report
+  (`open`); an optional `rideId` must be a ride both members took part in; a second open report
+  from the same reporter about the same member fails with `already-exists`.
+- `blockMember({ targetId })` / `unblockMember({ targetId })` — add or remove the caller's own
+  block. A block in either direction makes `createJoinRequest` fail with `failed-precondition`.
+- `getMemberProfile({ memberId })` — public profile view: name, photo, verified badge, rating
+  summary, five most recent written reviews, and whether the caller has blocked the member.
+
+The trust collections (`memberRatings`, `ratingSummaries`, `rideReviews`, `reports`, `blocks`)
+are client-read-only in `firestore.rules`; indexes for recent ratings, ride reviews, blocks and
+reports are in `firestore.indexes.json`.
+
+The join-request callables require an authenticated caller. `joinRequests` is client-read-only in
+`firestore.rules` (rider, host and admins only). Composite indexes for the host list
+(`driverId`, `createdAt`) and member list (`riderId`, `createdAt`) are in
+`firestore.indexes.json`; deploy them with the functions.
+
 `verifyOtp` returns a Firebase custom token with `auth.createCustomToken`, which makes the
 function sign a JWT through IAM. The functions runtime service account
 (`<project-number>-compute@developer.gserviceaccount.com`) needs the Service Account Token
@@ -107,6 +151,20 @@ The collections and the access each role has are listed in `docs/database.md`. I
 clients can read their own profile and update only `name`/`updatedAt`; rides, bookings, driver
 records and audit logs are written by the Admin SDK (Cloud Functions or the admin server),
 which bypasses rules. Admin access uses the `admin: true` custom claim.
+
+Account suspension and admin moderation: the admin dashboard (`apps/admin`) writes
+`users.isActive = false` to suspend a member. Suspended members are refused ride creation by
+the `rides` create rule (`memberIsActive`), refused join requests in `createJoinRequest`
+(`permission-denied`), and `assertApprovedDriver` also rejects them. Admin ride cancellation
+and join-request cancellation run transactions that keep the ride lifecycle and request
+status rules; report decisions use `open → under_review → resolved | dismissed` with an
+internal note. Every admin action appends an `auditLogs` document.
+
+Deploy rules, indexes and functions after changing them:
+
+```bash
+firebase deploy --only functions,firestore:rules,firestore:indexes
+```
 
 Rules are tested against the emulators with `@firebase/rules-unit-testing`
 (installed as a root dev dependency). The tests live in `firebase/tests/` and run

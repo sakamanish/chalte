@@ -1,5 +1,5 @@
 import type { PlaceLocation, RideRecord } from "@chalte/types";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
 import { Button } from "@/components/Button";
@@ -14,8 +14,10 @@ import {
   firstInvalidStep,
   formatDeparture,
   formatRupees,
+  formatDistanceKm,
   localIsoDate,
   parseWholeNumber,
+  suggestContributionForDistance,
   validateDraft,
   validateStep,
   type PublishErrors,
@@ -23,7 +25,8 @@ import {
   type RideVehicleDetails,
 } from "../rides/rideCore";
 import { publishRide } from "../rides/rideService";
-import { DetailsStep } from "./DetailsStep";
+import { getRoutingProvider, type RoutingProvider } from "../rides/routing";
+import { DetailsStep, type RouteDistanceState } from "./DetailsStep";
 import { ReviewStep } from "./ReviewStep";
 import { RouteStep } from "./RouteStep";
 import { StepIndicator } from "./StepIndicator";
@@ -49,6 +52,8 @@ interface PublishFlowProps {
     driverName?: string | null;
     draft: RideDraft;
   }) => Promise<AuthResult<RideRecord>>;
+  /** Defaults to the configured routing provider; overridden only by the dev preview. */
+  routing?: RoutingProvider;
   onViewRide?: (ride: RideRecord) => void;
 }
 
@@ -85,6 +90,7 @@ export function PublishFlow({
   initialPlaces,
   testID = "publish-flow",
   onSubmit = publishRide,
+  routing,
   onViewRide,
 }: PublishFlowProps) {
   const [step, setStep] = useState(0);
@@ -94,7 +100,71 @@ export function PublishFlow({
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<{ title: string; message: string } | null>(null);
   const [published, setPublished] = useState<RideRecord | null>(null);
+  const [routeResult, setRouteResult] = useState<{
+    key: string;
+    state: RouteDistanceState;
+  } | null>(null);
+  const [contributionEdited, setContributionEdited] = useState(false);
   const inFlightRef = useRef(false);
+
+  const { origin, destination } = draft;
+  const routeKey =
+    origin && destination
+      ? `${origin.latitude},${origin.longitude}|${destination.latitude},${destination.longitude}`
+      : null;
+
+  useEffect(() => {
+    if (!origin || !destination || !routeKey) return;
+    const controller = new AbortController();
+    let active = true;
+    (routing ?? getRoutingProvider())
+      .getRouteDistance(origin, destination, controller.signal)
+      .then(
+        (route) => {
+          if (active) {
+            setRouteResult({
+              key: routeKey,
+              state: { status: "ready", km: route.distanceMeters / 1000 },
+            });
+          }
+        },
+        (error: unknown) => {
+          if (!active) return;
+          if (error instanceof Error && error.name === "AbortError") return;
+          setRouteResult({
+            key: routeKey,
+            state: {
+              status: "unavailable",
+              message:
+                error instanceof Error && error.message
+                  ? error.message
+                  : "Couldn't calculate the road distance. Enter the contribution yourself.",
+            },
+          });
+        },
+      );
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [origin, destination, routeKey, routing]);
+
+  const distance: RouteDistanceState =
+    routeKey === null
+      ? { status: "idle" }
+      : routeResult?.key === routeKey
+        ? routeResult.state
+        : { status: "loading" };
+
+  const suggested = distance.status === "ready" ? suggestContributionForDistance(distance.km) : null;
+  // The suggestion fills the amount until the member types their own value.
+  const effectiveDraft: RideDraft =
+    suggested !== null && !contributionEdited ? { ...draft, contribution: suggested } : draft;
+  const shownContributionText = contributionEdited
+    ? contributionText
+    : suggested !== null
+      ? String(suggested)
+      : contributionText;
 
   const patchDraft = (patch: Partial<RideDraft>) => {
     setDraft((current) => ({ ...current, ...patch }));
@@ -110,9 +180,16 @@ export function PublishFlow({
     });
   };
 
+  const useSuggested = () => {
+    if (suggested === null) return;
+    setContributionEdited(false);
+    setContributionText("");
+    clearError("contribution");
+  };
+
   const goNext = () => {
     const key = PUBLISH_STEPS[step].key;
-    const stepErrors = validateStep(key, draft, new Date());
+    const stepErrors = validateStep(key, effectiveDraft, new Date());
     if (Object.keys(stepErrors).length > 0) {
       setErrors(stepErrors);
       return;
@@ -130,7 +207,7 @@ export function PublishFlow({
 
   const publish = async () => {
     if (inFlightRef.current) return;
-    const allErrors = validateDraft(draft, new Date());
+    const allErrors = validateDraft(effectiveDraft, new Date());
     const invalidIndex = firstInvalidStep(allErrors);
     if (invalidIndex !== null) {
       setErrors(allErrors);
@@ -145,11 +222,12 @@ export function PublishFlow({
     setSubmitting(true);
     setSubmitError(null);
     try {
-      const result = await onSubmit({ uid, driverName: hostName ?? null, draft });
+      const result = await onSubmit({ uid, driverName: hostName ?? null, draft: effectiveDraft });
       if (result.ok) {
         setPublished(result.data);
         setDraft(initialDraft(vehicleSeed, initialPlaces));
         setContributionText("");
+        setContributionEdited(false);
         setErrors({});
         setStep(0);
       } else {
@@ -196,6 +274,13 @@ export function PublishFlow({
         <RouteStep
           origin={draft.origin}
           destination={draft.destination}
+          distanceLabel={
+            distance.status === "ready"
+              ? formatDistanceKm(distance.km)
+              : distance.status === "loading"
+                ? "Calculating route distance…"
+                : null
+          }
           errors={{ origin: errors.origin, destination: errors.destination }}
           onOriginChange={(origin) => {
             patchDraft({ origin });
@@ -224,10 +309,15 @@ export function PublishFlow({
           date={draft.date}
           time={draft.time}
           seats={draft.seats}
-          contributionText={contributionText}
+          contributionText={shownContributionText}
           notes={draft.notes}
           errors={errors}
+          distance={distance}
+          suggested={suggested}
+          contributionEdited={contributionEdited}
+          onUseSuggested={useSuggested}
           onChange={(patch) => {
+            if (patch.contributionText !== undefined) setContributionEdited(true);
             const next: Partial<RideDraft> = {};
             if (patch.date !== undefined) next.date = patch.date;
             if (patch.time !== undefined) next.time = patch.time;
@@ -243,7 +333,7 @@ export function PublishFlow({
         />
       ) : null}
 
-      {step === REVIEW_STEP ? <ReviewStep draft={draft} hostName={hostName} /> : null}
+      {step === REVIEW_STEP ? <ReviewStep draft={effectiveDraft} hostName={hostName} /> : null}
 
       <View style={styles.actions}>
         {step === REVIEW_STEP ? (

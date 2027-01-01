@@ -1,10 +1,11 @@
 import type { PlaceLocation, RideRecord } from "@chalte/types";
-import { Redirect } from "expo-router";
+import { Redirect, useLocalSearchParams } from "expo-router";
 
 import { AuthHeading } from "@/components/AuthScaffold";
 import { TabScreen } from "@/components/TabScreen";
 import { PublishFlow } from "@/features/publish/PublishFlow";
 import { buildRidePayload } from "@/features/rides/rideCore";
+import type { RoutingProvider } from "@/features/rides/routing";
 import { ROUTES } from "@/lib/routes";
 
 const sampleOrigin: PlaceLocation = {
@@ -24,6 +25,29 @@ const sampleDestination: PlaceLocation = {
   source: "search",
 };
 
+// Fixed Pune–Mumbai road distance so the suggested-contribution UI can be checked
+// without calling a routing server from the browser.
+const previewRouting: RoutingProvider = {
+  id: "preview",
+  label: "Preview",
+  developmentOnly: true,
+  async getRouteDistance() {
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    return { distanceMeters: 146802, durationSeconds: 7365 };
+  },
+};
+
+const previewRoutingUnavailable: RoutingProvider = {
+  id: "preview-unavailable",
+  label: "Preview (unavailable)",
+  developmentOnly: true,
+  getRouteDistance() {
+    return Promise.reject(
+      new Error("Couldn't reach the routing service. Enter the contribution yourself."),
+    );
+  },
+};
+
 async function previewSubmit(input: {
   uid: string;
   driverName?: string | null;
@@ -38,9 +62,11 @@ async function previewSubmit(input: {
 // so its steps and validation can be checked in a browser. Production builds
 // redirect away. Submitting here never writes to Firestore.
 export default function PublishPreviewScreen() {
+  const params = useLocalSearchParams<{ distance?: string }>();
   if (!__DEV__) {
     return <Redirect href={ROUTES.root} />;
   }
+  const routing = params.distance === "unavailable" ? previewRoutingUnavailable : previewRouting;
   return (
     <TabScreen testID="publish-preview-screen">
       <AuthHeading
@@ -52,6 +78,7 @@ export default function PublishPreviewScreen() {
         uid="preview-host"
         hostName="Preview Host"
         initialPlaces={{ origin: sampleOrigin, destination: sampleDestination }}
+        routing={routing}
         vehicleSeed={{
           make: "Maruti Suzuki",
           model: "Ertiga",

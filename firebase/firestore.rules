@@ -51,8 +51,15 @@ service cloud.firestore {
       return isOwner(userId) && driverStatus(userId) == 'approved';
     }
 
+    // A member suspended from the admin dashboard has users.isActive == false.
+    // A member without a users document predating this check is treated as active.
+    function memberIsActive(userId) {
+      return !exists(/databases/$(database)/documents/users/$(userId))
+        || get(/databases/$(database)/documents/users/$(userId)).data.isActive != false;
+    }
+
     function isValidRide(data, driverId) {
-      return data.keys().hasOnly(['driverId', 'driverName', 'driverRating', 'vehicleSummary', 'origin', 'destination', 'departureAt', 'seatsTotal', 'seatsAvailable', 'expensePerSeat', 'stops', 'status', 'notes', 'createdAt', 'updatedAt'])
+      return data.keys().hasOnly(['driverId', 'driverName', 'driverVerified', 'driverRating', 'vehicleSummary', 'origin', 'destination', 'departureAt', 'seatsTotal', 'seatsAvailable', 'expensePerSeat', 'stops', 'status', 'notes', 'createdAt', 'updatedAt'])
         && data.keys().hasAll(['driverId', 'origin', 'destination', 'departureAt', 'seatsTotal', 'seatsAvailable', 'expensePerSeat', 'status'])
         && data.driverId == driverId
         && data.status == 'published'
@@ -65,6 +72,9 @@ service cloud.firestore {
         && data.seatsAvailable is int && data.seatsAvailable == data.seatsTotal
         && data.expensePerSeat is number && data.expensePerSeat >= 0
         && (!('driverName' in data) || (data.driverName is string && data.driverName.size() > 0 && data.driverName.size() <= 80))
+        // Host verification snapshot: optional, and only ever the literal true
+        // (the create rule above already requires an approved driver).
+        && (!('driverVerified' in data) || data.driverVerified == true)
         && (!('vehicleSummary' in data) || (data.vehicleSummary is string && data.vehicleSummary.size() > 0 && data.vehicleSummary.size() <= 160))
         && (!('notes' in data) || (data.notes is string && data.notes.size() > 0 && data.notes.size() <= 300))
         && (!('createdAt' in data) || data.createdAt == request.time)
@@ -175,7 +185,7 @@ service cloud.firestore {
     match /rides/{rideId} {
       allow read: if isSignedIn();
       allow create: if isAdmin()
-        || (isSignedIn() && isApprovedDriver(request.auth.uid) && isValidRide(request.resource.data, request.auth.uid));
+        || (isSignedIn() && isApprovedDriver(request.auth.uid) && memberIsActive(request.auth.uid) && isValidRide(request.resource.data, request.auth.uid));
       allow update, delete: if isAdmin();
     }
 
@@ -194,6 +204,56 @@ service cloud.firestore {
 
       allow get, list: if isBookingRider() || isBookingDriver() || isAdmin();
       allow write: if isAdmin();
+    }
+
+    // Join requests are created, cancelled and answered only through the
+    // Cloud Functions in firebase/functions/src/joinRequests.ts (Admin SDK),
+    // which run the seat and status checks in a transaction. Clients never
+    // write here: a member cannot create a request for someone else, mark
+    // their own request accepted, or change seats or contribution. Reads are
+    // limited to the requesting member, the ride host and admins.
+    match /joinRequests/{requestId} {
+      function isRequestRider() {
+        return isSignedIn() && resource.data.riderId == request.auth.uid;
+      }
+
+      function isRequestDriver() {
+        return isSignedIn() && resource.data.driverId == request.auth.uid;
+      }
+
+      allow get, list: if isRequestRider() || isRequestDriver() || isAdmin();
+      allow write: if false;
+    }
+
+    // Member ratings, rating summaries and ride reviews are written only by the
+    // trust Cloud Functions (firebase/functions/src/trust.ts) in transactions.
+    // Signed-in members can read them for profiles and ride details.
+    match /memberRatings/{ratingId} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+
+    match /ratingSummaries/{memberId} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+
+    match /rideReviews/{reviewId} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+
+    // Reports are private: readable only by admins and the member who filed
+    // the report, never by the reported member. Written only by Cloud Functions.
+    match /reports/{reportId} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.reporterId == request.auth.uid);
+      allow write: if false;
+    }
+
+    // Blocks are readable only by admins and the member who created the block.
+    match /blocks/{blockId} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.blockerId == request.auth.uid);
+      allow write: if false;
     }
 
     // OTP sessions hold sensitive state and are never accessible to clients.

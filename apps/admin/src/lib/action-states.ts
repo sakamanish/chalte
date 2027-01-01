@@ -9,3 +9,7 @@ export interface SignInState {
 export interface ReviewState {
   error: string | null;
 }
+
+export interface ModerationState {
+  error: string | null;
+}

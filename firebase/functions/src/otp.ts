@@ -6,6 +6,9 @@ import { defineSecret } from "firebase-functions/params";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
 
 import {
+  callerKeyFromHeaders,
+  CALLER_WINDOW_MS,
+  evaluateCallerLimit,
   evaluateSendLimit,
   evaluateVerifyGate,
   isValidIndianMobileE164,
@@ -14,6 +17,8 @@ import {
   OTP_TTL_MS,
   phoneToKey,
   recordFailedAttempt,
+  type CallerLimitDecision,
+  type CallerLimitState,
   type OtpSessionState,
 } from "./otpCore.js";
 import {
@@ -30,6 +35,33 @@ const twoFactorApiKey = defineSecret("TWOFACTOR_API_KEY");
 const OTP_SESSIONS = "otpSessions";
 const PHONE_INDEX = "phoneIndex";
 const USERS = "users";
+
+// Per-instance ceiling on OTP sends from one caller (client IP). The effective limit across
+// the deployment is MAX_SENDS_PER_CALLER per warm instance; this stops one caller rotating
+// through phone numbers on a single instance.
+const callerSendState = new Map<string, CallerLimitState>();
+const CALLER_STATE_MAX_ENTRIES = 10000;
+
+function takeCallerSendSlot(caller: string, nowMs: number): CallerLimitDecision {
+  if (callerSendState.size >= CALLER_STATE_MAX_ENTRIES) {
+    for (const [key, state] of callerSendState) {
+      if (nowMs - (state.windowStartedAtMs ?? 0) >= CALLER_WINDOW_MS) {
+        callerSendState.delete(key);
+      }
+    }
+    if (callerSendState.size >= CALLER_STATE_MAX_ENTRIES) {
+      callerSendState.clear();
+    }
+  }
+  const decision = evaluateCallerLimit(callerSendState.get(caller), nowMs);
+  if (decision.allowed) {
+    callerSendState.set(caller, {
+      windowStartedAtMs: decision.windowStartedAtMs,
+      sendCount: decision.sendCount,
+    });
+  }
+  return decision;
+}
 
 function toMillis(value: unknown): number | undefined {
   return value instanceof Timestamp ? value.toMillis() : undefined;
@@ -73,6 +105,16 @@ export const sendOtp = onCall(
       throw new HttpsError("invalid-argument", "Enter a valid 10-digit Indian mobile number.");
     }
 
+    const nowMs = Date.now();
+    const caller = callerKeyFromHeaders(request.rawRequest?.headers);
+    const callerLimit = takeCallerSendSlot(caller, nowMs);
+    if (!callerLimit.allowed) {
+      throw new HttpsError(
+        "resource-exhausted",
+        `Too many verification requests from this device. Try again in about ${Math.ceil(callerLimit.retryAfterSeconds / 60)} minute(s).`,
+      );
+    }
+
     const apiKey = twoFactorApiKey.value();
     if (!apiKey) {
       throw new HttpsError(
@@ -83,7 +125,6 @@ export const sendOtp = onCall(
 
     const db = getFirestore();
     const sessionRef = db.collection(OTP_SESSIONS).doc(phoneToKey(phone));
-    const nowMs = Date.now();
 
     const limit = await db.runTransaction(async (transaction) => {
       const snapshot = await transaction.get(sessionRef);

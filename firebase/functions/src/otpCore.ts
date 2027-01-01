@@ -6,6 +6,8 @@ export const RESEND_COOLDOWN_MS = 30 * 1000;
 export const SEND_WINDOW_MS = 60 * 60 * 1000;
 export const MAX_SENDS_PER_WINDOW = 5;
 export const MAX_VERIFY_ATTEMPTS = 5;
+export const CALLER_WINDOW_MS = 15 * 60 * 1000;
+export const MAX_SENDS_PER_CALLER = 20;
 
 const INDIAN_MOBILE_E164 = /^\+91[6-9]\d{9}$/;
 
@@ -65,6 +67,46 @@ export function evaluateSendLimit(state: SendLimitState, nowMs: number): SendLim
   }
 
   return { allowed: true, windowStartedAtMs, sendCount: sendCount + 1 };
+}
+
+export interface CallerLimitState {
+  windowStartedAtMs?: number;
+  sendCount?: number;
+}
+
+export type CallerLimitDecision =
+  | { allowed: true; windowStartedAtMs: number; sendCount: number }
+  | { allowed: false; retryAfterSeconds: number };
+
+export function evaluateCallerLimit(
+  state: CallerLimitState | undefined,
+  nowMs: number,
+): CallerLimitDecision {
+  const windowStart = state?.windowStartedAtMs;
+  const windowActive = windowStart !== undefined && nowMs - windowStart < CALLER_WINDOW_MS;
+  const windowStartedAtMs = windowActive ? windowStart : nowMs;
+  const sendCount = windowActive ? (state?.sendCount ?? 0) : 0;
+
+  if (sendCount >= MAX_SENDS_PER_CALLER) {
+    return {
+      allowed: false,
+      retryAfterSeconds: Math.max(
+        1,
+        Math.ceil((windowStartedAtMs + CALLER_WINDOW_MS - nowMs) / 1000),
+      ),
+    };
+  }
+
+  return { allowed: true, windowStartedAtMs, sendCount: sendCount + 1 };
+}
+
+export function callerKeyFromHeaders(
+  headers: Record<string, string | string[] | undefined> | undefined,
+): string {
+  const forwarded = headers?.["x-forwarded-for"];
+  const raw = Array.isArray(forwarded) ? forwarded[0] : forwarded;
+  const ip = raw?.split(",")[0]?.trim();
+  return ip && ip.length > 0 ? ip : "unknown";
 }
 
 export type OtpSessionStatus = "pending" | "verified" | "locked";

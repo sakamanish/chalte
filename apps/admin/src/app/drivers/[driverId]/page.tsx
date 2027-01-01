@@ -71,7 +71,7 @@ async function DriverApplicationDetail({
   return (
     <PageShell email={session.email ?? session.token.phone_number ?? null}>
       <Link
-        href="/"
+        href="/drivers"
         className="inline-flex items-center gap-1 text-sm font-semibold text-brand-navy-soft hover:text-brand-navy focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange"
       >
         <span aria-hidden="true">←</span> All applications

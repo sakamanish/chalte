@@ -1,5 +1,7 @@
 import type { PlaceLocation, RidePlace } from "@chalte/types";
 
+import { rideMatchesSearch, type GeoPoint } from "./routeMatching.ts";
+
 /**
  * Pure publish-ride rules: field validation, payload building and the ride
  * discovery filter. No React Native or Firebase imports so it can run in unit
@@ -11,6 +13,29 @@ export const RIDE_MAX_SEATS = 6;
 export const RIDE_MAX_CONTRIBUTION = 50000;
 export const RIDE_MAX_NOTES = 300;
 export const RIDE_MAX_VEHICLE_SUMMARY = 160;
+
+/**
+ * Proposed contribution policy (no fare policy existed in the project):
+ * Rs 2 per kilometre of road distance per seat, rounded to the nearest Rs 10,
+ * with a Rs 10 floor, capped at RIDE_MAX_CONTRIBUTION. Change this one value
+ * to retune every suggestion; members can always edit the amount.
+ */
+export const RIDE_CONTRIBUTION_RATE_PER_KM = 2;
+export const RIDE_CONTRIBUTION_ROUND_TO = 10;
+export const RIDE_CONTRIBUTION_MIN_SUGGESTED = 10;
+
+/** Suggested contribution for a road distance in km, or null when unknown. */
+export function suggestContributionForDistance(distanceKm: number | null): number | null {
+  if (distanceKm === null || !Number.isFinite(distanceKm) || distanceKm <= 0) return null;
+  const rounded = (distanceKm * RIDE_CONTRIBUTION_RATE_PER_KM) / RIDE_CONTRIBUTION_ROUND_TO;
+  const rupees = Math.round(rounded) * RIDE_CONTRIBUTION_ROUND_TO;
+  return Math.min(RIDE_MAX_CONTRIBUTION, Math.max(RIDE_CONTRIBUTION_MIN_SUGGESTED, rupees));
+}
+
+/** "147 km" for long trips, "7.4 km" under 10 km. */
+export function formatDistanceKm(distanceKm: number): string {
+  return distanceKm >= 10 ? `${Math.round(distanceKm)} km` : `${distanceKm.toFixed(1)} km`;
+}
 
 export const VEHICLE_TYPES = ["Hatchback", "Sedan", "SUV", "MUV", "Other"] as const;
 export type VehicleType = (typeof VEHICLE_TYPES)[number];
@@ -64,6 +89,7 @@ export interface RideDraft {
 export interface RidePayload {
   driverId: string;
   driverName?: string;
+  driverVerified: true;
   vehicleSummary: string;
   origin: RidePlace;
   destination: RidePlace;
@@ -300,6 +326,8 @@ export function buildRidePayload(input: {
   return {
     driverId: uid,
     ...(driverName ? { driverName } : {}),
+    // Publishing is restricted to approved drivers by Firestore rules.
+    driverVerified: true,
     vehicleSummary: describeVehicleSummary(draft.vehicle),
     origin: toRidePlace(draft.origin),
     destination: toRidePlace(draft.destination),
@@ -317,6 +345,10 @@ export interface RideSearchQuery {
   to: string;
   date: string;
   seats: number;
+  /** Coordinates of the chosen origin, when the member picked a place suggestion. */
+  origin?: GeoPoint | null;
+  /** Coordinates of the chosen destination, when the member picked a place suggestion. */
+  destination?: GeoPoint | null;
 }
 
 /** Minimal ride shape the discovery filter reads. */
@@ -324,9 +356,10 @@ export interface SearchableRide {
   id: string;
   driverId: string;
   driverName?: string;
+  driverVerified?: boolean;
   vehicleSummary?: string;
-  origin: { city: string; name: string };
-  destination: { city: string; name: string };
+  origin: { city: string; name: string; latitude?: number; longitude?: number };
+  destination: { city: string; name: string; latitude?: number; longitude?: number };
   departureAt: Date;
   seatsTotal: number;
   seatsAvailable: number;
@@ -335,22 +368,30 @@ export interface SearchableRide {
   status: string;
 }
 
-function placeMatches(place: { city: string; name: string } | undefined, query: string): boolean {
-  if (!place) return false;
-  const haystack = normalizeCity(`${place.city ?? ""} ${place.name ?? ""}`);
-  return normalizeCity(query) !== "" && haystack.includes(normalizeCity(query));
+/** A ride can be shown as available only while published, in the future and with a free seat. */
+export function isRideAvailable(
+  ride: Pick<SearchableRide, "status" | "departureAt" | "seatsAvailable">,
+  now: Date = new Date(),
+): boolean {
+  const departure = ride.departureAt.getTime();
+  return (
+    ride.status === "published" &&
+    ride.seatsAvailable > 0 &&
+    Number.isFinite(departure) &&
+    departure > now.getTime()
+  );
 }
 
-/** Published rides on the chosen local day matching both places and seat count. */
+/** Available rides on the chosen local day matching both places and seat count. */
 export function filterRidesForSearch<T extends SearchableRide>(
   rides: T[],
   search: RideSearchQuery,
+  now: Date = new Date(),
 ): T[] {
   return rides
-    .filter((ride) => ride.status === "published")
+    .filter((ride) => isRideAvailable(ride, now))
     .filter((ride) => localIsoDate(ride.departureAt) === search.date)
-    .filter((ride) => placeMatches(ride.origin, search.from))
-    .filter((ride) => placeMatches(ride.destination, search.to))
+    .filter((ride) => rideMatchesSearch(ride, search))
     .filter((ride) => ride.seatsAvailable >= Math.max(1, search.seats))
     .sort((a, b) => a.departureAt.getTime() - b.departureAt.getTime());
 }
@@ -378,4 +419,36 @@ export function formatDeparture(date: Date): string {
 
 export function formatRupees(amount: number): string {
   return `₹${Math.round(amount).toLocaleString("en-IN")}`;
+}
+
+export interface TimeParts {
+  /** 1–12 on the dial. */
+  hour12: number;
+  /** 0–59. */
+  minute: number;
+  period: "AM" | "PM";
+}
+
+/** Converts an HH:MM 24-hour string to clock-picker parts; defaults to 9:00 AM. */
+export function timeToParts(time: string): TimeParts {
+  if (!isValidTime(time)) return { hour12: 9, minute: 0, period: "AM" };
+  const [hours, minutes] = time.trim().split(":").map(Number);
+  const period: TimeParts["period"] = hours >= 12 ? "PM" : "AM";
+  const hour12 = hours % 12 === 0 ? 12 : hours % 12;
+  return { hour12, minute: minutes, period };
+}
+
+/** Converts clock-picker parts to the HH:MM 24-hour string the draft stores. */
+export function partsToTime(parts: TimeParts): string {
+  const hours = (parts.hour12 % 12) + (parts.period === "PM" ? 12 : 0);
+  return `${String(hours).padStart(2, "0")}:${String(parts.minute).padStart(2, "0")}`;
+}
+
+/** "9:30 AM" for display, or "" when no time is chosen. */
+export function formatTime12h(time: string): string {
+  if (!isValidTime(time)) return "";
+  const [hours, minutes] = time.trim().split(":").map(Number);
+  const period = hours >= 12 ? "PM" : "AM";
+  const hour12 = hours % 12 === 0 ? 12 : hours % 12;
+  return `${hour12}:${String(minutes).padStart(2, "0")} ${period}`;
 }

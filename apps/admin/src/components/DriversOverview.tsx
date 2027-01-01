@@ -53,7 +53,7 @@ export async function DriversOverview({ searchParams }: DriversOverviewProps) {
 
         {result.loadError ? (
           <div className="mt-6">
-            <ErrorPanel title="Member verifications didn't load" message={result.loadError} retryHref="/" />
+            <ErrorPanel title="Member verifications didn't load" message={result.loadError} retryHref="/drivers" />
           </div>
         ) : (
           <>
@@ -64,7 +64,7 @@ export async function DriversOverview({ searchParams }: DriversOverviewProps) {
                   return (
                     <li key={item}>
                       <Link
-                        href={item === "all" ? "/" : `/?status=${item}`}
+                        href={item === "all" ? "/drivers" : `/drivers?status=${item}`}
                         aria-current={active ? "page" : undefined}
                         className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange ${
                           active
@@ -100,7 +100,7 @@ export async function DriversOverview({ searchParams }: DriversOverviewProps) {
                       ? "Applications appear here as soon as a member submits their licence in the Chalte app."
                       : "Try another status filter to see other applications."
                   }
-                  actionHref={filter === "all" ? undefined : "/"}
+                  actionHref={filter === "all" ? undefined : "/drivers"}
                   actionLabel={filter === "all" ? undefined : "View all applications"}
                 />
               ) : (

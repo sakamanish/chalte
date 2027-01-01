@@ -89,6 +89,42 @@ graph TD
   profile from `users/{uid}` and signs out locally. `AuthProvider` subscribes to
   `onAuthStateChanged`, so sessions persist across restarts. Both callables are still missing
   from `firebase/functions`; the UI reports that explicitly instead of faking success.
+- Join a ride (Phase 5): `packages/types/src/joinRequest.ts` defines `JoinRequestRecord`;
+  `apps/app/src/features/bookings/` holds the pure UI rules (`joinRequestCore.ts`), the callable
+  and Firestore service (`joinRequestService.ts`), and the panels for Request to Join on
+  `/ride/[id]`, incoming requests on `/publish` and the member's requests on `/activity`.
+  Writes go only through `createJoinRequest`, `cancelJoinRequest` and `respondToJoinRequest`
+  in `firebase/functions/src/joinRequests.ts`; `joinRequests` is client-read-only in rules.
+- Ride management (Phase 6): `RideStatus` lives in `packages/types/src/ride.ts`;
+  `firebase/functions/src/rideLifecycle.ts` exposes the `updateRideStatus` callable (host only,
+  transactional; pure rules in `rideLifecycleCore.ts`); `apps/app/src/features/rides/rideLifecycle.ts`
+  mirrors the transitions and labels for the UI. `apps/app/src/features/bookings/HostRidesPanel.tsx`
+  is the "Published by Me" tab and `MyRequestsPanel.tsx` (`JoinedRidesPanel`) the "Joined Rides"
+  tab on `/activity` (My Rides). Hosts cannot change a ride's status or seats directly: the
+  `rides` rules only allow admin writes.
+- Trust & reputation (Phase 7): `packages/types/src/trust.ts` defines member ratings, rating
+  summaries, ride reviews, reports, blocks and `MemberProfileView`; pure eligibility and summary
+  rules live in `firebase/functions/src/trustCore.ts` and are applied by the callables in
+  `firebase/functions/src/trust.ts` (`submitMemberRating`, `submitRideReview`, `reportMember`,
+  `blockMember`, `unblockMember`, `getMemberProfile`). The app calls them through
+  `apps/app/src/features/trust/trustService.ts`; forms and the Trust & safety section live in
+  `apps/app/src/features/trust/`, and the member profile screen is `apps/app/src/app/member/[id].tsx`.
+  `createJoinRequest` checks both block directions before creating a request. All five trust
+  collections are client-read-only in rules (see `docs/database.md`).
+- Admin dashboard & operations (Phase 8): all admin routes sit under `apps/admin/src/app/`
+  behind `getAdminSession()` (`admin: true` claim). Data reads are server-only modules in
+  `apps/admin/src/lib/` (`overview-admin.ts`, `members-admin.ts`, `rides-admin.ts`,
+  `join-requests-admin.ts`, `reports-admin.ts`, `audit-logs-admin.ts`; shared helpers in
+  `admin-common.ts`) using server components with search, filters, cursor pagination and
+  loading/empty/error states. Moderation writes live in `apps/admin/src/lib/moderation.ts`
+  (transactions + `auditLogs` entry) and are invoked through server actions in
+  `app/members/actions.ts`, `app/rides/actions.ts`, `app/join-requests/actions.ts` and
+  `app/reports/actions.ts`; the client forms are `components/ReasonActionForm.tsx` and
+  `components/ReportDecisionForm.tsx`. Suspension (`users.isActive = false`) is enforced by the
+  `rides` create rule (`memberIsActive`), `createJoinRequest` (rider and host profile check) and
+  `driverAccess.assertApprovedDriver`. Report status gained `under_review` plus internal
+  `adminNote`/`reviewedBy`/`reviewedAt` fields; ride and join-request admin cancellations add
+  `cancelledByAdmin` fields.
 - `apps/admin` uses the Admin SDK server-side only: `src/env.server.ts` validates
   `FIREBASE_*` variables with Zod (service account, or `FIREBASE_USE_EMULATORS=true` for local
   emulators) and `src/lib/admin-auth.ts` enforces the `admin: true` custom claim.

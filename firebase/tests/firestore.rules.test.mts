@@ -518,6 +518,48 @@ describe("drivers, rides, bookings, otpSessions and auditLogs", () => {
     );
   });
 
+  test("a suspended member (isActive false) cannot publish a ride; admin can suspend", async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), "drivers/driver-suspended"), { status: "approved" });
+      await setDoc(doc(ctx.firestore(), "users/driver-suspended"), {
+        role: "driver",
+        isActive: false,
+      });
+      await setDoc(doc(ctx.firestore(), "drivers/driver-active"), { status: "approved" });
+      await setDoc(doc(ctx.firestore(), "users/driver-active"), {
+        role: "driver",
+        isActive: true,
+      });
+    });
+    await assertFails(
+      setDoc(
+        doc(dbFor("driver-suspended"), "rides/ride-suspended"),
+        ridePayload({ driverId: "driver-suspended" }),
+      ),
+    );
+    await assertSucceeds(
+      setDoc(
+        doc(dbFor("driver-active"), "rides/ride-active"),
+        ridePayload({ driverId: "driver-active" }),
+      ),
+    );
+    await assertSucceeds(
+      updateDoc(doc(dbFor("admin-1", { admin: true }), "users/driver-active"), {
+        isActive: false,
+        suspensionReason: "Safety review",
+      }),
+    );
+    await assertFails(
+      setDoc(
+        doc(dbFor("driver-active"), "rides/ride-after-suspend"),
+        ridePayload({ driverId: "driver-active" }),
+      ),
+    );
+    await assertFails(
+      updateDoc(doc(dbFor("driver-active"), "users/driver-active"), { isActive: true }),
+    );
+  });
+
   test("ride host name, vehicle summary and note are accepted only as bounded strings", async () => {
     await seedDriver("driver-approved", "approved");
     const db = dbFor("driver-approved");
@@ -547,6 +589,32 @@ describe("drivers, rides, bookings, otpSessions and auditLogs", () => {
     );
     await assertFails(
       setDoc(doc(db, "rides/ride-name-empty"), ridePayload({ driverId: "driver-approved", driverName: "" })),
+    );
+  });
+
+  test("host verification snapshot is optional and only the literal true is accepted", async () => {
+    await seedDriver("driver-approved", "approved");
+    const db = dbFor("driver-approved");
+    await assertSucceeds(
+      setDoc(
+        doc(db, "rides/ride-verified"),
+        ridePayload({ driverId: "driver-approved", driverVerified: true }),
+      ),
+    );
+    await assertSucceeds(
+      setDoc(doc(db, "rides/ride-legacy"), ridePayload({ driverId: "driver-approved" })),
+    );
+    await assertFails(
+      setDoc(
+        doc(db, "rides/ride-verified-false"),
+        ridePayload({ driverId: "driver-approved", driverVerified: false }),
+      ),
+    );
+    await assertFails(
+      setDoc(
+        doc(db, "rides/ride-verified-string"),
+        ridePayload({ driverId: "driver-approved", driverVerified: "yes" }),
+      ),
     );
   });
 
@@ -590,6 +658,200 @@ describe("drivers, rides, bookings, otpSessions and auditLogs", () => {
         riderId: "rider-1",
       }),
     );
+  });
+
+  test("join requests are readable by their rider, host and admins but never client writable", async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), "joinRequests/ride-1__rider-1"), {
+        rideId: "ride-1",
+        driverId: "driver-1",
+        riderId: "rider-1",
+        status: "pending",
+      });
+    });
+    await assertSucceeds(getDoc(doc(dbFor("rider-1"), "joinRequests/ride-1__rider-1")));
+    await assertSucceeds(getDoc(doc(dbFor("driver-1"), "joinRequests/ride-1__rider-1")));
+    await assertSucceeds(
+      getDoc(doc(dbFor("admin-1", { admin: true }), "joinRequests/ride-1__rider-1")),
+    );
+    await assertFails(getDoc(doc(dbFor("rider-2"), "joinRequests/ride-1__rider-1")));
+    await assertFails(
+      getDoc(doc(testEnv.unauthenticatedContext().firestore(), "joinRequests/ride-1__rider-1")),
+    );
+
+    // A member cannot create a request for themselves, for someone else, or
+    // accept their own request: every write goes through the Cloud Functions.
+    const rider = dbFor("rider-1");
+    await assertFails(
+      setDoc(doc(rider, "joinRequests/ride-2__rider-1"), {
+        rideId: "ride-2",
+        driverId: "driver-1",
+        riderId: "rider-1",
+        status: "pending",
+      }),
+    );
+    await assertFails(
+      setDoc(doc(rider, "joinRequests/ride-2__rider-2"), {
+        rideId: "ride-2",
+        driverId: "driver-1",
+        riderId: "rider-2",
+        status: "pending",
+      }),
+    );
+    await assertFails(
+      updateDoc(doc(rider, "joinRequests/ride-1__rider-1"), { status: "accepted" }),
+    );
+    const host = dbFor("driver-1");
+    await assertFails(
+      updateDoc(doc(host, "joinRequests/ride-1__rider-1"), { status: "accepted" }),
+    );
+    await assertFails(deleteDoc(doc(host, "joinRequests/ride-1__rider-1")));
+    await assertFails(
+      setDoc(doc(dbFor("admin-1", { admin: true }), "joinRequests/ride-2__rider-1"), {
+        rideId: "ride-2",
+        riderId: "rider-1",
+      }),
+    );
+  });
+
+  test("rides are read-only to clients after publishing: the host cannot change status or seats directly", async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), "rides/lifecycle-1"), {
+        driverId: "driver-approved",
+        status: "published",
+        seatsTotal: 3,
+        seatsAvailable: 3,
+      });
+    });
+    const host = dbFor("driver-approved");
+    for (const patch of [
+      { status: "cancelled" },
+      { status: "in_progress" },
+      { status: "completed" },
+      { seatsAvailable: 1 },
+    ]) {
+      await assertFails(updateDoc(doc(host, "rides/lifecycle-1"), patch));
+    }
+    await assertFails(deleteDoc(doc(host, "rides/lifecycle-1")));
+    // An admin (and the updateRideStatus Cloud Function via Admin SDK) may change it.
+    await assertSucceeds(
+      updateDoc(doc(dbFor("admin-1", { admin: true }), "rides/lifecycle-1"), {
+        status: "cancelled",
+      }),
+    );
+  });
+
+  test("ratings, summaries and ride reviews are signed-in readable and never client writable", async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), "memberRatings/ride-1__rider-1__driver-1"), {
+        rideId: "ride-1",
+        raterId: "rider-1",
+        targetId: "driver-1",
+        rating: 5,
+      });
+      await setDoc(doc(ctx.firestore(), "ratingSummaries/driver-1"), {
+        ratingSum: 5,
+        ratingsCount: 1,
+        averageRating: 5,
+      });
+      await setDoc(doc(ctx.firestore(), "rideReviews/ride-1__rider-1"), {
+        rideId: "ride-1",
+        authorId: "rider-1",
+        rating: 4,
+      });
+    });
+    await assertSucceeds(
+      getDoc(doc(dbFor("rider-2"), "memberRatings/ride-1__rider-1__driver-1")),
+    );
+    await assertSucceeds(getDoc(doc(dbFor("rider-2"), "ratingSummaries/driver-1")));
+    await assertSucceeds(getDoc(doc(dbFor("rider-2"), "rideReviews/ride-1__rider-1")));
+    await assertFails(
+      getDoc(doc(testEnv.unauthenticatedContext().firestore(), "ratingSummaries/driver-1")),
+    );
+
+    const rider = dbFor("rider-1");
+    await assertFails(
+      setDoc(doc(rider, "memberRatings/ride-1__rider-1__driver-1"), {
+        rating: 1,
+        targetId: "driver-1",
+      }),
+    );
+    await assertFails(
+      setDoc(doc(rider, "memberRatings/ride-2__rider-1__driver-1"), {
+        rating: 5,
+        targetId: "driver-1",
+      }),
+    );
+    await assertFails(
+      setDoc(doc(rider, "ratingSummaries/driver-1"), { ratingSum: 99, ratingsCount: 99 }),
+    );
+    await assertFails(
+      updateDoc(doc(rider, "ratingSummaries/driver-1"), { averageRating: 1 }),
+    );
+    await assertFails(
+      setDoc(doc(rider, "rideReviews/ride-2__rider-1"), { rideId: "ride-2", rating: 5 }),
+    );
+    await assertFails(deleteDoc(doc(rider, "rideReviews/ride-1__rider-1")));
+    await assertFails(
+      setDoc(doc(dbFor("admin-1", { admin: true }), "ratingSummaries/driver-1"), {
+        ratingsCount: 0,
+      }),
+    );
+  });
+
+  test("reports are private to the reporter and admins; blocks to the blocker and admins", async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), "reports/rider-1__rider-2"), {
+        reporterId: "rider-1",
+        reportedId: "rider-2",
+        category: "harassment",
+        status: "open",
+      });
+      await setDoc(doc(ctx.firestore(), "blocks/blocker-1__blocked-1"), {
+        blockerId: "blocker-1",
+        blockedId: "blocked-1",
+      });
+    });
+
+    await assertSucceeds(getDoc(doc(dbFor("rider-1"), "reports/rider-1__rider-2")));
+    await assertSucceeds(
+      getDoc(doc(dbFor("admin-1", { admin: true }), "reports/rider-1__rider-2")),
+    );
+    await assertFails(getDoc(doc(dbFor("rider-2"), "reports/rider-1__rider-2")));
+    await assertFails(getDoc(doc(dbFor("rider-3"), "reports/rider-1__rider-2")));
+    await assertFails(
+      getDoc(doc(testEnv.unauthenticatedContext().firestore(), "reports/rider-1__rider-2")),
+    );
+    await assertFails(
+      setDoc(doc(dbFor("rider-1"), "reports/rider-1__rider-3"), {
+        reporterId: "rider-1",
+        reportedId: "rider-3",
+        status: "resolved",
+      }),
+    );
+    await assertFails(
+      updateDoc(doc(dbFor("rider-1"), "reports/rider-1__rider-2"), { status: "dismissed" }),
+    );
+    await assertFails(
+      setDoc(doc(dbFor("admin-1", { admin: true }), "reports/rider-1__rider-3"), {
+        reporterId: "rider-1",
+        reportedId: "rider-3",
+      }),
+    );
+
+    await assertSucceeds(getDoc(doc(dbFor("blocker-1"), "blocks/blocker-1__blocked-1")));
+    await assertSucceeds(
+      getDoc(doc(dbFor("admin-1", { admin: true }), "blocks/blocker-1__blocked-1")),
+    );
+    await assertFails(getDoc(doc(dbFor("blocked-1"), "blocks/blocker-1__blocked-1")));
+    await assertFails(getDoc(doc(dbFor("rider-3"), "blocks/blocker-1__blocked-1")));
+    await assertFails(
+      setDoc(doc(dbFor("blocker-1"), "blocks/blocker-1__rider-3"), {
+        blockerId: "blocker-1",
+        blockedId: "rider-3",
+      }),
+    );
+    await assertFails(deleteDoc(doc(dbFor("blocker-1"), "blocks/blocker-1__blocked-1")));
   });
 
   test("otpSessions are never client accessible and auditLogs are admin-read only", async () => {

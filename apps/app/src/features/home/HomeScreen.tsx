@@ -73,6 +73,8 @@ export function HomeScreen({ uid, displayName, photoURL, verified = false }: Hom
         to: search.to,
         date: search.date,
         seats: String(Math.min(MAX_PASSENGERS, Math.max(MIN_PASSENGERS, search.seats))),
+        ...(search.origin ? { origin: encodePlaceParam(search.origin) } : {}),
+        ...(search.destination ? { destination: encodePlaceParam(search.destination) } : {}),
       },
     });
   };

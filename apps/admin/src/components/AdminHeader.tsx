@@ -3,9 +3,28 @@ import Link from "next/link";
 import { signOutAction } from "@/app/login/actions";
 import { BrandMark } from "@/components/BrandMark";
 
+export type AdminSection =
+  | "overview"
+  | "drivers"
+  | "members"
+  | "rides"
+  | "joinRequests"
+  | "reports"
+  | "auditLogs";
+
+const NAV: { key: AdminSection; href: string; label: string }[] = [
+  { key: "overview", href: "/", label: "Overview" },
+  { key: "drivers", href: "/drivers", label: "Member verification" },
+  { key: "members", href: "/members", label: "Members" },
+  { key: "rides", href: "/rides", label: "Rides" },
+  { key: "joinRequests", href: "/join-requests", label: "Join requests" },
+  { key: "reports", href: "/reports", label: "Reports" },
+  { key: "auditLogs", href: "/audit-logs", label: "Audit log" },
+];
+
 interface AdminHeaderProps {
   email: string | null;
-  active?: "drivers";
+  active?: AdminSection;
 }
 
 export function AdminHeader({ email, active }: AdminHeaderProps) {
@@ -17,17 +36,26 @@ export function AdminHeader({ email, active }: AdminHeaderProps) {
           <span className="sr-only">Chalte admin home</span>
         </Link>
         <nav aria-label="Admin" className="order-3 w-full sm:order-none sm:w-auto">
-          <Link
-            href="/"
-            aria-current={active === "drivers" ? "page" : undefined}
-            className={`inline-flex rounded-full px-3 py-1.5 text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange ${
-              active === "drivers"
-                ? "bg-brand-orange-soft text-brand-orange-strong"
-                : "text-brand-navy-soft hover:bg-brand-muted-surface"
-            }`}
-          >
-            Member verification
-          </Link>
+          <ul className="flex flex-wrap gap-1.5">
+            {NAV.map((item) => {
+              const isActive = active === item.key;
+              return (
+                <li key={item.key}>
+                  <Link
+                    href={item.href}
+                    aria-current={isActive ? "page" : undefined}
+                    className={`inline-flex rounded-full px-3 py-1.5 text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange ${
+                      isActive
+                        ? "bg-brand-orange-soft text-brand-orange-strong"
+                        : "text-brand-navy-soft hover:bg-brand-muted-surface"
+                    }`}
+                  >
+                    {item.label}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
         </nav>
         <div className="ml-auto flex items-center gap-3">
           {email ? (
