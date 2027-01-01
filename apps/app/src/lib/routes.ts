@@ -14,6 +14,7 @@ export const ROUTES = {
   search: "/search",
   activity: "/activity",
   map: "/map",
+  devLogin: "/dev-login",
 } as const;
 
 export function rideDetailsRoute(rideId: string): `/ride/${string}` {

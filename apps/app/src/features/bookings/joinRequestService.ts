@@ -163,8 +163,19 @@ export async function fetchJoinRequest(
 ): Promise<JoinResult<JoinRequestRecord | null>> {
   try {
     const fs: Firestore = getFirebaseClient().firestore;
-    const snap = await getDoc(doc(fs, JOIN_REQUESTS_COLLECTION, joinRequestId(rideId, riderId)));
-    return { ok: true, data: snap.exists() ? toJoinRequestRecord(snap.id, snap.data()) : null };
+    // A direct get of a missing deterministic id is denied by the rules (resource is null), which
+    // showed an access error to every rider who had not requested the ride yet. The rider-scoped
+    // query is allowed by the rules and returns zero rows instead.
+    const snapshot = await getDocs(
+      query(
+        collection(fs, JOIN_REQUESTS_COLLECTION),
+        where("riderId", "==", riderId),
+        where("rideId", "==", rideId),
+        limit(1),
+      ),
+    );
+    const first = snapshot.docs.find((item) => item.id === joinRequestId(rideId, riderId)) ?? snapshot.docs[0];
+    return { ok: true, data: first ? toJoinRequestRecord(first.id, first.data()) : null };
   } catch (error) {
     return readFailure(error);
   }

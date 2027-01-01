@@ -1,6 +1,7 @@
 import { useRouter } from "expo-router";
 
 import { ROUTES } from "@/lib/routes";
+import { isDevLoginEnabled } from "@/lib/devLogin";
 import { StyleSheet, Text, View } from "react-native";
 
 import { AuthHeading, AuthScaffold } from "@/components/AuthScaffold";
@@ -73,6 +74,14 @@ export default function WelcomeScreen() {
           testID="login-button"
           onPress={() => router.push({ pathname: ROUTES.phone, params: { mode: "login" } })}
         />
+        {isDevLoginEnabled() ? (
+          <Button
+            label="Developer login (test accounts)"
+            variant="ghost"
+            testID="dev-login-entry"
+            onPress={() => router.push(ROUTES.devLogin)}
+          />
+        ) : null}
       </View>
     </AuthScaffold>
   );
