@@ -9,6 +9,8 @@
     "ios": "expo run:ios",
     "web": "expo start --web",
     "build:web": "expo export --platform web",
+    "build:packages": "cd ../.. && npm run build:packages",
+    "postinstall": "if [ \"$CHALTE_BUILD_PACKAGES\" = \"1\" ]; then npm run build:packages; fi",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src"
   },

@@ -9,10 +9,16 @@
       "distribution": "internal"
     },
     "preview": {
-      "distribution": "internal"
+      "distribution": "internal",
+      "node": "24.14.0",
+      "env": {
+        "CHALTE_BUILD_PACKAGES": "1",
+        "EXPO_PUBLIC_GEOCODING_PROVIDER": "nominatim-dev"
+      }
     },
     "production": {
-      "autoIncrement": true
+      "autoIncrement": true,
+      "node": "24.14.0"
     }
   },
   "submit": {
