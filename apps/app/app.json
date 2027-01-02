@@ -6,6 +6,12 @@
     "version": "0.1.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
+    "backgroundColor": "#FFFBF3",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "backgroundColor": "#FFFBF3",
+      "imageWidth": 200
+    },
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
@@ -16,9 +22,9 @@
     },
     "android": {
       "package": "com.chalte.app",
-  "versionCode": 2,
+  "versionCode": 3,
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#FFFBF3",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -32,6 +38,13 @@
     },
     "plugins": [
       "expo-router",
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "Chalte uses your location to set your trip's starting point.",
+          "locationWhenInUsePermission": "Chalte uses your location to set your trip's starting point."
+        }
+      ],
       "@maplibre/maplibre-react-native",
       "./plugins/withWorkletsStableApiTarget",
       "./plugins/withAndroidAbiFilter"

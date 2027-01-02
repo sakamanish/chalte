@@ -1,4 +1,4 @@
-export type LocationSource = "search";
+export type LocationSource = "search" | "gps";
 
 /**
  * A place the user selected as an origin or destination.
@@ -14,7 +14,7 @@ export interface PlaceLocation {
   address: string;
   latitude: number;
   longitude: number;
-  /** How the place was chosen; only provider search results exist today. */
+  /** How the place was chosen: provider search results or the device GPS fix. */
   source: LocationSource;
 }
 

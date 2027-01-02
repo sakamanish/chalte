@@ -13,11 +13,13 @@ import { NoticeBanner } from "@/components/NoticeBanner";
 import { TextField } from "@/components/TextField";
 import { colors, radii, spacing, typography } from "@/theme";
 
+import { DeviceLocationError, getCurrentPlace } from "./currentLocation";
 import { GeocodingError, getGeocodingProvider, type GeocodingProvider } from "./geocoding";
 import { MAX_SEARCH_QUERY_LENGTH, MIN_SEARCH_QUERY_LENGTH, validateSearchQuery } from "./geocodingCore";
 import type { EndpointField } from "./selectionCore";
 
 type SearchStatus = "idle" | "loading" | "success" | "error";
+type GpsStatus = "idle" | "locating" | "error";
 
 interface PlaceSearchPanelProps {
   field: EndpointField;
@@ -41,6 +43,8 @@ export function PlaceSearchPanel({
   const [results, setResults] = useState<PlaceLocation[]>([]);
   const [searchedQuery, setSearchedQuery] = useState("");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [gpsStatus, setGpsStatus] = useState<GpsStatus>("idle");
+  const [gpsMessage, setGpsMessage] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -49,6 +53,24 @@ export function PlaceSearchPanel({
 
   const searchUnavailable = provider.id === "unavailable";
   const fieldTitle = field === "origin" ? "a starting point" : "a destination";
+
+  async function runCurrentLocation() {
+    if (gpsStatus === "locating") return;
+    setGpsStatus("locating");
+    setGpsMessage(null);
+    try {
+      const place = await getCurrentPlace();
+      onSelect(place);
+      setGpsStatus("idle");
+    } catch (error) {
+      setGpsMessage(
+        error instanceof DeviceLocationError
+          ? error.message
+          : "Couldn't get your location. Make sure location services are on and try again.",
+      );
+      setGpsStatus("error");
+    }
+  }
 
   async function submit() {
     if (searchUnavailable) return;
@@ -136,6 +158,30 @@ export function PlaceSearchPanel({
             loading={status === "loading"}
             disabled={searchUnavailable}
           />
+
+          {field === "origin" && !searchUnavailable ? (
+            <View>
+              <Button
+                testID={`${testID}-gps`}
+                label={gpsStatus === "locating" ? "Finding you…" : "Use my current location"}
+                variant="secondary"
+                onPress={() => {
+                  void runCurrentLocation();
+                }}
+                loading={gpsStatus === "locating"}
+                disabled={searchUnavailable}
+              />
+              {gpsStatus === "error" && gpsMessage ? (
+                <View testID={`${testID}-gps-error`}>
+                  <NoticeBanner
+                    tone="warning"
+                    title="Couldn't use your location"
+                    message={gpsMessage}
+                  />
+                </View>
+              ) : null}
+            </View>
+          ) : null}
 
           <View style={styles.results} accessibilityLiveRegion="polite">
             {status === "loading" ? (
